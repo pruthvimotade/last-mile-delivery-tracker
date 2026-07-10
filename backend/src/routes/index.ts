@@ -1,15 +1,20 @@
 import { Router } from "express";
 import { healthRouter } from "./health.routes";
+import { authRouter } from "../modules/auth";
+import { pricingRouter } from "../modules/pricing";
+import { orderRouter } from "../modules/order";
+import { assignmentRouter } from "../modules/assignment";
+import { trackingRouter } from "../modules/tracking";
 
 /**
  * Single point where every feature module's router gets mounted.
- * When business modules are built (e.g. src/modules/auth, src/modules/orders),
- * their routers are imported and registered here — nothing else needs to change.
- *
- * Example (future, not implemented now):
- *   import { authRouter } from "../modules/auth/auth.routes";
- *   router.use("/auth", authRouter);
+ * Their routers are imported and registered here — nothing else needs to change.
  */
 export const router = Router();
 
 router.use("/health", healthRouter);
+router.use("/auth", authRouter);
+router.use("/pricing", pricingRouter);
+router.use("/orders", orderRouter);
+router.use("/assignments", assignmentRouter);
+router.use("/tracking", trackingRouter);

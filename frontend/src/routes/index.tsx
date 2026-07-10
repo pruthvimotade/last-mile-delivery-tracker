@@ -1,0 +1,91 @@
+import { createBrowserRouter, Navigate } from "react-router-dom";
+import { GlobalLayout } from "../layouts/GlobalLayout";
+import { DashboardLayout } from "../layouts/DashboardLayout";
+import { ProtectedRoute } from "./ProtectedRoute";
+import { RoleProtectedRoute } from "./RoleProtectedRoute";
+import { NotFound } from "../pages/NotFound";
+import { LoginPage } from "../features/auth/pages/LoginPage";
+import { RegisterPage } from "../features/auth/pages/RegisterPage";
+
+import { CreateOrderPage } from "../features/orders/pages/CreateOrderPage";
+
+export const router = createBrowserRouter([
+  {
+    path: "/",
+    element: <GlobalLayout />,
+    errorElement: <NotFound />,
+    children: [
+      {
+        path: "login",
+        element: <LoginPage />,
+      },
+      {
+        path: "register",
+        element: <RegisterPage />,
+      },
+      {
+        path: "unauthorized",
+        element: <div className="p-8">Unauthorized Access</div>,
+      },
+      // Protected routes wrapped in Dashboard Layout
+      {
+        element: <ProtectedRoute />,
+        children: [
+          {
+            element: <DashboardLayout />,
+            children: [
+              {
+                index: true,
+                element: <Navigate to="/dashboard" replace />,
+              },
+              {
+                path: "dashboard",
+                element: <div className="p-4">Customer Dashboard Overview</div>,
+              },
+              {
+                path: "orders/create",
+                element: <CreateOrderPage />,
+              },
+              {
+                path: "orders",
+                element: <div className="p-4">Orders List</div>,
+              },
+              {
+                path: "tracking",
+                element: <div className="p-4">Tracking Timeline</div>,
+              },
+              // Agent routes
+              {
+                element: <RoleProtectedRoute allowedRoles={["AGENT"]} />,
+                children: [
+                  {
+                    path: "agent",
+                    element: <div className="p-4">Agent Dashboard</div>,
+                  },
+                ],
+              },
+              // Admin only routes
+              {
+                element: <RoleProtectedRoute allowedRoles={["ADMIN"]} />,
+                children: [
+                  {
+                    path: "admin",
+                    element: <div className="p-4">Admin Dashboard</div>,
+                  },
+                  {
+                    path: "agents",
+                    element: <div className="p-4">Agent Management</div>,
+                  },
+                  {
+                    path: "settings",
+                    element: <div className="p-4">System Settings</div>,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+]);

@@ -1,0 +1,125 @@
+import type { OrderType, RateType } from "@prisma/client";
+import { logger } from "../../config/logger.config";
+import { ApiError } from "../../utils/ApiError";
+import { pricingRepository } from "./pricing.repository";
+import type {
+  CalculatePriceInput,
+  PricingBreakdown,
+  ZoneType,
+} from "./pricing.types";
+
+// ─── Constants ──────────────────────────────────────────────────────────────
+
+/** Divisor for volumetric weight: (L × W × H) / DIVISOR */
+const VOLUMETRIC_DIVISOR = 5000;
+
+// ─── Service ────────────────────────────────────────────────────────────────
+
+export const pricingService = {
+  /**
+   * Calculates the full pricing breakdown for a shipment.
+   *
+   * Steps:
+   * 1. Validate & fetch both areas (with zones)
+   * 2. Classify zone relationship (INTRA vs INTER)
+   * 3. Calculate volumetric weight
+   * 4. Determine billable weight
+   * 5. Look up the matching rate card (by zone type + order type)
+   * 6. Compute base price, COD surcharge, and final price
+   */
+  async calculate(input: CalculatePriceInput): Promise<PricingBreakdown> {
+    // ── 1. Fetch areas ──────────────────────────────────────────────────
+    const [pickupArea, dropArea] = await Promise.all([
+      pricingRepository.findAreaWithZone(input.pickupAreaId),
+      pricingRepository.findAreaWithZone(input.dropAreaId),
+    ]);
+
+    if (!pickupArea) {
+      throw ApiError.badRequest("Pickup area not found or inactive");
+    }
+    if (!dropArea) {
+      throw ApiError.badRequest("Drop area not found or inactive");
+    }
+
+    // ── 2. Zone classification ──────────────────────────────────────────
+    const pickupZone = pickupArea.zone;
+    const dropZone = dropArea.zone;
+
+    const zoneType: ZoneType =
+      pickupZone.id === dropZone.id ? "INTRA_ZONE" : "INTER_ZONE";
+
+    // ── 3. Volumetric weight ────────────────────────────────────────────
+    const volumetricWeight =
+      (input.length * input.width * input.height) / VOLUMETRIC_DIVISOR;
+
+    // ── 4. Billable weight ──────────────────────────────────────────────
+    const billableWeight = Math.max(input.actualWeight, volumetricWeight);
+
+    // ── 5. Rate card lookup (zone type + order type) ────────────────────
+    const rateType: RateType = zoneType === "INTRA_ZONE" ? "INTRA_ZONE" : "INTER_ZONE";
+    const orderType: OrderType = input.orderType;
+
+    const rateCard = await pricingRepository.findMatchingRateCard(
+      rateType,
+      orderType,
+      billableWeight,
+    );
+
+    if (!rateCard) {
+      logger.warn(
+        { rateType, orderType, billableWeight },
+        "No active rate card found for zone type, order type, and weight",
+      );
+      throw ApiError.badRequest(
+        `No rate card available for ${zoneType} ${input.orderType} delivery with weight ${billableWeight.toFixed(3)} kg`,
+      );
+    }
+
+    // ── 6. Price calculation ────────────────────────────────────────────
+    const basePrice = Number(rateCard.basePrice);
+    const perUnitPrice = rateCard.perUnitPrice ? Number(rateCard.perUnitPrice) : 0;
+    const codSurcharge = Number(rateCard.codSurcharge);
+
+    // Base + weight-based component
+    const weightCharge = perUnitPrice * billableWeight;
+    const subtotal = basePrice + weightCharge;
+
+    // COD surcharge (only for COD payments)
+    const codCharge = input.paymentType === "COD" ? codSurcharge : 0;
+
+    const finalPrice = subtotal + codCharge;
+
+    logger.info(
+      {
+        pickupZone: pickupZone.code,
+        dropZone: dropZone.code,
+        zoneType,
+        billableWeight: +billableWeight.toFixed(3),
+        rateCard: rateCard.name,
+        finalPrice: +finalPrice.toFixed(2),
+      },
+      "Price calculated",
+    );
+
+    // ── 7. Build response ───────────────────────────────────────────────
+    return {
+      pickupZone: {
+        id: pickupZone.id,
+        name: pickupZone.name,
+        code: pickupZone.code,
+      },
+      dropZone: {
+        id: dropZone.id,
+        name: dropZone.name,
+        code: dropZone.code,
+      },
+      zoneType,
+      actualWeight: +input.actualWeight.toFixed(3),
+      volumetricWeight: +volumetricWeight.toFixed(3),
+      billableWeight: +billableWeight.toFixed(3),
+      basePrice: +subtotal.toFixed(2),
+      codCharge: +codCharge.toFixed(2),
+      finalPrice: +finalPrice.toFixed(2),
+    };
+  },
+};

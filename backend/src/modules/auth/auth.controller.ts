@@ -1,0 +1,51 @@
+import type { Request, Response } from "express";
+import { authService } from "./auth.service";
+import type { LoginInput, RegisterInput } from "./auth.validation";
+
+/**
+ * POST /api/v1/auth/register
+ *
+ * Register a new customer account.
+ */
+export async function register(req: Request, res: Response): Promise<void> {
+  const input = req.body as RegisterInput;
+  const result = await authService.register(input);
+
+  res.status(201).json({
+    success: true,
+    message: "Registration successful",
+    data: result,
+  });
+}
+
+/**
+ * POST /api/v1/auth/login
+ *
+ * Authenticate with email and password.
+ */
+export async function login(req: Request, res: Response): Promise<void> {
+  const input = req.body as LoginInput;
+  const result = await authService.login(input);
+
+  res.status(200).json({
+    success: true,
+    message: "Login successful",
+    data: result,
+  });
+}
+
+/**
+ * GET /api/v1/auth/me
+ *
+ * Get the currently authenticated user's profile.
+ * Requires: authenticate middleware.
+ */
+export async function getMe(req: Request, res: Response): Promise<void> {
+  const userId = req.user!.id;
+  const profile = await authService.getProfile(userId);
+
+  res.status(200).json({
+    success: true,
+    data: profile,
+  });
+}

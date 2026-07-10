@@ -1,0 +1,66 @@
+import type { Request, Response } from "express";
+import { orderService } from "./order.service";
+import type { CreateOrderInput, QuoteInput, ListOrdersQuery, OrderIdParam } from "./order.validation";
+
+/**
+ * POST /api/v1/orders/quote
+ *
+ * Get a pricing quote without creating an order.
+ */
+export async function getQuote(req: Request, res: Response): Promise<void> {
+  const input = req.body as QuoteInput;
+  const result = await orderService.quote(input);
+
+  res.status(200).json({
+    success: true,
+    message: "Quote generated successfully",
+    data: result,
+  });
+}
+
+/**
+ * POST /api/v1/orders
+ *
+ * Create a new order. Pricing is recalculated server-side.
+ */
+export async function createOrder(req: Request, res: Response): Promise<void> {
+  const input = req.body as CreateOrderInput;
+  const customerId = req.user!.id;
+  const order = await orderService.create(input, customerId);
+
+  res.status(201).json({
+    success: true,
+    message: "Order created successfully",
+    data: order,
+  });
+}
+
+/**
+ * GET /api/v1/orders/:id
+ *
+ * Get complete order details with assignments and tracking timeline.
+ */
+export async function getOrderById(req: Request, res: Response): Promise<void> {
+  const { id } = req.params as unknown as OrderIdParam;
+  const order = await orderService.getById(id);
+
+  res.status(200).json({
+    success: true,
+    data: order,
+  });
+}
+
+/**
+ * GET /api/v1/orders
+ *
+ * List orders with pagination and optional filters.
+ */
+export async function listOrders(req: Request, res: Response): Promise<void> {
+  const query = req.query as unknown as ListOrdersQuery;
+  const result = await orderService.list(query);
+
+  res.status(200).json({
+    success: true,
+    data: result,
+  });
+}

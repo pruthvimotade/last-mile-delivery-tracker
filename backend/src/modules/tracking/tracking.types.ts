@@ -1,0 +1,61 @@
+import type { OrderStatus } from "@prisma/client";
+import type { Decimal } from "@prisma/client/runtime/library";
+import type { JsonValue } from "@prisma/client/runtime/library";
+
+// ─── Status Transition Map ─────────────────────────────────────────────────
+
+/**
+ * Defines valid status transitions.
+ * Key = current status, Value = set of allowed next statuses.
+ */
+export const STATUS_TRANSITIONS: Record<OrderStatus, ReadonlySet<OrderStatus>> = {
+  PENDING:          new Set<OrderStatus>(["ASSIGNED"]),
+  ASSIGNED:         new Set<OrderStatus>(["PICKED_UP"]),
+  PICKED_UP:        new Set<OrderStatus>(["IN_TRANSIT"]),
+  IN_TRANSIT:       new Set<OrderStatus>(["OUT_FOR_DELIVERY"]),
+  OUT_FOR_DELIVERY: new Set<OrderStatus>(["DELIVERED", "FAILED"]),
+  // Terminal states — no further transitions
+  CONFIRMED:        new Set<OrderStatus>(),
+  DELIVERED:        new Set<OrderStatus>(),
+  CANCELLED:        new Set<OrderStatus>(),
+  RETURNED:         new Set<OrderStatus>(),
+  FAILED:           new Set<OrderStatus>(),
+};
+
+// ─── Repository Types ───────────────────────────────────────────────────────
+
+export interface TrackingEventRow {
+  id: string;
+  orderId: string;
+  status: OrderStatus;
+  description: string | null;
+  latitude: Decimal | null;
+  longitude: Decimal | null;
+  metadata: JsonValue | null;
+  createdAt: Date;
+}
+
+export interface OrderStatusInfo {
+  id: string;
+  orderNumber: string;
+  status: OrderStatus;
+}
+
+// ─── Service Input ──────────────────────────────────────────────────────────
+
+export interface UpdateStatusInput {
+  status: OrderStatus;
+  description?: string;
+  latitude?: number;
+  longitude?: number;
+  metadata?: Record<string, unknown>;
+}
+
+// ─── Service Output ─────────────────────────────────────────────────────────
+
+export interface TrackingTimeline {
+  orderId: string;
+  orderNumber: string;
+  currentStatus: OrderStatus;
+  events: TrackingEventRow[];
+}

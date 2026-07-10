@@ -1,0 +1,115 @@
+import { z } from "zod";
+
+// ─── Quote (same shape as pricing calculate) ────────────────────────────────
+
+export const quoteSchema = z.object({
+  pickupAreaId: z
+    .string({ required_error: "pickupAreaId is required" })
+    .uuid("pickupAreaId must be a valid UUID"),
+  dropAreaId: z
+    .string({ required_error: "dropAreaId is required" })
+    .uuid("dropAreaId must be a valid UUID"),
+  length: z
+    .number({ required_error: "length is required" })
+    .positive("length must be positive"),
+  width: z
+    .number({ required_error: "width is required" })
+    .positive("width must be positive"),
+  height: z
+    .number({ required_error: "height is required" })
+    .positive("height must be positive"),
+  actualWeight: z
+    .number({ required_error: "actualWeight is required" })
+    .positive("actualWeight must be positive"),
+  orderType: z.enum(["B2B", "B2C"], {
+    required_error: "orderType is required",
+  }),
+  paymentType: z.enum(["PREPAID", "COD"], {
+    required_error: "paymentType is required",
+  }),
+});
+
+export type QuoteInput = z.infer<typeof quoteSchema>;
+
+// ─── Create Order ───────────────────────────────────────────────────────────
+
+export const createOrderSchema = z.object({
+  pickupAreaId: z
+    .string({ required_error: "pickupAreaId is required" })
+    .uuid("pickupAreaId must be a valid UUID"),
+  dropAreaId: z
+    .string({ required_error: "dropAreaId is required" })
+    .uuid("dropAreaId must be a valid UUID"),
+  pickupAddress: z
+    .string({ required_error: "pickupAddress is required" })
+    .trim()
+    .min(1, "pickupAddress must not be empty"),
+  pickupContact: z
+    .string({ required_error: "pickupContact is required" })
+    .trim()
+    .min(1, "pickupContact must not be empty"),
+  dropAddress: z
+    .string({ required_error: "dropAddress is required" })
+    .trim()
+    .min(1, "dropAddress must not be empty"),
+  dropContact: z
+    .string({ required_error: "dropContact is required" })
+    .trim()
+    .min(1, "dropContact must not be empty"),
+  length: z
+    .number({ required_error: "length is required" })
+    .positive("length must be positive"),
+  width: z
+    .number({ required_error: "width is required" })
+    .positive("width must be positive"),
+  height: z
+    .number({ required_error: "height is required" })
+    .positive("height must be positive"),
+  actualWeight: z
+    .number({ required_error: "actualWeight is required" })
+    .positive("actualWeight must be positive"),
+  orderType: z.enum(["B2B", "B2C"], {
+    required_error: "orderType is required",
+  }),
+  paymentType: z.enum(["PREPAID", "COD"], {
+    required_error: "paymentType is required",
+  }),
+  description: z.string().trim().max(500).optional(),
+  specialInstructions: z.string().trim().max(500).optional(),
+});
+
+export type CreateOrderInput = z.infer<typeof createOrderSchema>;
+
+// ─── Get by ID ──────────────────────────────────────────────────────────────
+
+export const orderIdParamSchema = z.object({
+  id: z
+    .string({ required_error: "Order ID is required" })
+    .uuid("Order ID must be a valid UUID"),
+});
+
+export type OrderIdParam = z.infer<typeof orderIdParamSchema>;
+
+// ─── List Orders ────────────────────────────────────────────────────────────
+
+export const listOrdersQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().max(100).default(20),
+  status: z
+    .enum([
+      "PENDING",
+      "CONFIRMED",
+      "ASSIGNED",
+      "PICKED_UP",
+      "IN_TRANSIT",
+      "OUT_FOR_DELIVERY",
+      "DELIVERED",
+      "CANCELLED",
+      "RETURNED",
+      "FAILED",
+    ])
+    .optional(),
+  customerId: z.string().uuid().optional(),
+});
+
+export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
