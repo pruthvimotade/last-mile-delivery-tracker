@@ -9,6 +9,7 @@ import { RegisterPage } from "../features/auth/pages/RegisterPage";
 import { CreateOrderPage } from "../features/orders/pages/CreateOrderPage";
 import { TrackingPage } from "../features/tracking/pages/TrackingPage";
 import { AgentDashboardPage } from "../features/agent/pages/AgentDashboardPage";
+import { AdminDashboardPage } from "../features/admin/pages/AdminDashboardPage";
 
 export const router = createBrowserRouter([
   {
@@ -71,7 +72,7 @@ export const router = createBrowserRouter([
                 children: [
                   {
                     path: "admin",
-                    element: <div className="p-4">Admin Dashboard</div>,
+                    element: <AdminDashboardPage />,
                   },
                   {
                     path: "agents",
