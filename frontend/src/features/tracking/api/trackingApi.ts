@@ -1,0 +1,86 @@
+import { api } from "../../../api/axios";
+
+// Mirroring the backend response types structurally
+export type OrderStatus = 
+  | "PENDING"
+  | "CONFIRMED"
+  | "ASSIGNED"
+  | "PICKED_UP"
+  | "IN_TRANSIT"
+  | "OUT_FOR_DELIVERY"
+  | "DELIVERED"
+  | "CANCELLED"
+  | "RETURNED"
+  | "FAILED";
+
+export interface TrackingEvent {
+  id: string;
+  status: OrderStatus;
+  description: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  metadata: any | null;
+  createdAt: string;
+}
+
+export interface OrderWithTracking {
+  id: string;
+  orderNumber: string;
+  customerId: string;
+  pickupAddress: string;
+  pickupContact: string;
+  dropAddress: string;
+  dropContact: string;
+  lengthCm: number | null;
+  widthCm: number | null;
+  heightCm: number | null;
+  actualWeight: number;
+  volumetricWeight: number | null;
+  billableWeight: number;
+  orderType: string;
+  paymentType: string;
+  calculatedPrice: number;
+  status: OrderStatus;
+  description: string | null;
+  specialInstructions: string | null;
+  createdAt: string;
+  updatedAt: string;
+  customer: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string | null;
+  };
+  pickupArea: {
+    id: string;
+    name: string;
+    zone: { id: string; name: string };
+  };
+  dropArea: {
+    id: string;
+    name: string;
+    zone: { id: string; name: string };
+  };
+  assignments: {
+    id: string;
+    status: string;
+    agent: {
+      id: string;
+      name: string;
+      phone: string | null;
+    }
+  }[];
+  trackingEvents: TrackingEvent[];
+}
+
+export interface OrderResponse {
+  success: boolean;
+  data: OrderWithTracking;
+}
+
+export const trackingApi = {
+  getOrderWithTracking: async (orderId: string): Promise<OrderWithTracking> => {
+    const response = await api.get<OrderResponse>(`/orders/${orderId}`);
+    return response.data.data;
+  }
+};

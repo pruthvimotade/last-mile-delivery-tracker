@@ -6,8 +6,9 @@ import { RoleProtectedRoute } from "./RoleProtectedRoute";
 import { NotFound } from "../pages/NotFound";
 import { LoginPage } from "../features/auth/pages/LoginPage";
 import { RegisterPage } from "../features/auth/pages/RegisterPage";
-
 import { CreateOrderPage } from "../features/orders/pages/CreateOrderPage";
+import { TrackingPage } from "../features/tracking/pages/TrackingPage";
+import { AgentDashboardPage } from "../features/agent/pages/AgentDashboardPage";
 
 export const router = createBrowserRouter([
   {
@@ -51,8 +52,8 @@ export const router = createBrowserRouter([
                 element: <div className="p-4">Orders List</div>,
               },
               {
-                path: "tracking",
-                element: <div className="p-4">Tracking Timeline</div>,
+                path: "tracking/:orderId",
+                element: <TrackingPage />,
               },
               // Agent routes
               {
@@ -60,7 +61,7 @@ export const router = createBrowserRouter([
                 children: [
                   {
                     path: "agent",
-                    element: <div className="p-4">Agent Dashboard</div>,
+                    element: <AgentDashboardPage />,
                   },
                 ],
               },
