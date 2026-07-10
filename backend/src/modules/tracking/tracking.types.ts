@@ -19,7 +19,8 @@ export const STATUS_TRANSITIONS: Record<OrderStatus, ReadonlySet<OrderStatus>> =
   DELIVERED:        new Set<OrderStatus>(),
   CANCELLED:        new Set<OrderStatus>(),
   RETURNED:         new Set<OrderStatus>(),
-  FAILED:           new Set<OrderStatus>(),
+  FAILED:           new Set<OrderStatus>(["RESCHEDULED", "PENDING"]),
+  RESCHEDULED:      new Set<OrderStatus>(["PENDING"]),
 };
 
 // ─── Repository Types ───────────────────────────────────────────────────────

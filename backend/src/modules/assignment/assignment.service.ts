@@ -1,5 +1,6 @@
 import { logger } from "../../config/logger.config";
 import { ApiError } from "../../utils/ApiError";
+import { notificationService } from "../notification";
 import { assignmentRepository } from "./assignment.repository";
 import type {
   AgentCandidate,
@@ -180,13 +181,17 @@ export const assignmentService = {
       `cap: ${best.capacityScore}, idle: ${best.idleTimeScore}). ` +
       `Zone: ${pickupZone.code}. Candidates: ${scoredAgents.length}.`;
 
-    return assignmentRepository.createAssignment({
+    const assignment = await assignmentRepository.createAssignment({
       orderId,
       agentId: best.agent.userId,
       assignedById,
       score: best.totalScore,
       reason,
     });
+
+    void notificationService.sendAgentAssigned(orderId);
+
+    return assignment;
   },
 
   /**
@@ -239,12 +244,16 @@ export const assignmentService = {
     );
 
     // ── 3. Create assignment (transactional) ────────────────────────────
-    return assignmentRepository.createAssignment({
+    const assignment = await assignmentRepository.createAssignment({
       orderId,
       agentId,
       assignedById,
       score: null,
       reason: `Manually assigned by admin ${assignedById}`,
     });
+
+    void notificationService.sendAgentAssigned(orderId);
+
+    return assignment;
   },
 };

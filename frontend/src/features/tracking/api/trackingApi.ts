@@ -82,5 +82,10 @@ export const trackingApi = {
   getOrderWithTracking: async (orderId: string): Promise<OrderWithTracking> => {
     const response = await api.get<OrderResponse>(`/orders/${orderId}`);
     return response.data.data;
-  }
+  },
+
+  rescheduleDelivery: async (orderId: string, requestedDate: string) => {
+    const response = await api.post(`/orders/${orderId}/reschedule`, { requestedDate });
+    return response.data;
+  },
 };

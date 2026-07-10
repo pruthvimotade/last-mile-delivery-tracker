@@ -3,6 +3,7 @@ import type { OrderType, PaymentType } from "@prisma/client";
 import { logger } from "../../config/logger.config";
 import { ApiError } from "../../utils/ApiError";
 import { pricingService } from "../pricing";
+import { notificationService } from "../notification";
 import { orderRepository } from "./order.repository";
 import type {
   CreateOrderInput,
@@ -94,6 +95,9 @@ export const orderService = {
       "Order created",
     );
 
+    // Fire-and-forget notification
+    void notificationService.sendOrderCreated(order.id);
+
     return order;
   },
 
@@ -128,5 +132,40 @@ export const orderService = {
       limit: query.limit,
       totalPages: Math.ceil(total / query.limit),
     };
+  },
+
+  /**
+   * Reschedule a failed order.
+   * 1. Validate status is FAILED
+   * 2. Insert Reschedule record & update status to PENDING
+   * 3. Insert TrackingEvent
+   * 4. Trigger auto-assignment
+   * 5. Send notification
+   */
+  async rescheduleOrder(orderId: string, requestedDate: string, customerId: string) {
+    const order = await orderRepository.findById(orderId);
+    
+    if (!order) {
+      throw ApiError.notFound("Order not found");
+    }
+
+    if (order.customerId !== customerId) {
+      throw ApiError.forbidden("You do not have permission to reschedule this order");
+    }
+
+    if (order.status !== "FAILED") {
+      throw ApiError.badRequest(`Order cannot be rescheduled from status: ${order.status}`);
+    }
+
+    // Single transaction for Reschedule, Order status, and Tracking Event
+    const result = await orderRepository.createRescheduleTransaction(
+      orderId,
+      new Date(requestedDate)
+    );
+
+    // Fire-and-forget: Notify customer of status update
+    void notificationService.sendStatusUpdate(orderId);
+
+    return result;
   },
 };

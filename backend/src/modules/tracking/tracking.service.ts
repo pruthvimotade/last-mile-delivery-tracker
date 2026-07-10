@@ -2,6 +2,7 @@ import type { OrderStatus } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { logger } from "../../config/logger.config";
 import { ApiError } from "../../utils/ApiError";
+import { notificationService } from "../notification";
 import { trackingRepository } from "./tracking.repository";
 import {
   STATUS_TRANSITIONS,
@@ -84,6 +85,11 @@ export const trackingService = {
       },
       "Order status updated",
     );
+
+    const NOTIFY_ON = ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED"];
+    if (NOTIFY_ON.includes(nextStatus)) {
+      void notificationService.sendStatusUpdate(orderId);
+    }
 
     return event;
   },

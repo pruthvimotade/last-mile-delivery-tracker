@@ -10,6 +10,8 @@ import { CreateOrderPage } from "../features/orders/pages/CreateOrderPage";
 import { TrackingPage } from "../features/tracking/pages/TrackingPage";
 import { AgentDashboardPage } from "../features/agent/pages/AgentDashboardPage";
 import { AdminDashboardPage } from "../features/admin/pages/AdminDashboardPage";
+import { OrderListPage } from "../features/orders/pages/OrderListPage";
+import { CustomerDashboardPage } from "../features/dashboard/pages/CustomerDashboardPage";
 
 export const router = createBrowserRouter([
   {
@@ -42,7 +44,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: "dashboard",
-                element: <div className="p-4">Customer Dashboard Overview</div>,
+                element: <CustomerDashboardPage />,
               },
               {
                 path: "orders/create",
@@ -50,7 +52,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: "orders",
-                element: <div className="p-4">Orders List</div>,
+                element: <OrderListPage />,
               },
               {
                 path: "tracking/:orderId",

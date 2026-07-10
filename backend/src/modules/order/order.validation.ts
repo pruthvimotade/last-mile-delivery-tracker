@@ -113,3 +113,14 @@ export const listOrdersQuerySchema = z.object({
 });
 
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
+
+// ─── Reschedule Order ───────────────────────────────────────────────────────
+
+export const rescheduleOrderSchema = z.object({
+  requestedDate: z
+    .string({ required_error: "requestedDate is required" })
+    .datetime({ message: "requestedDate must be a valid ISO 8601 datetime" }),
+});
+
+export type RescheduleOrderInput = z.infer<typeof rescheduleOrderSchema>;
+

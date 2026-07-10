@@ -56,8 +56,8 @@ export const pricingService = {
     const billableWeight = Math.max(input.actualWeight, volumetricWeight);
 
     // ── 5. Rate card lookup (zone type + order type) ────────────────────
-    const rateType: RateType = zoneType === "INTRA_ZONE" ? "INTRA_ZONE" : "INTER_ZONE";
-    const orderType: OrderType = input.orderType;
+    const rateType = (zoneType === "INTRA_ZONE" ? "INTRA_ZONE" : "INTER_ZONE") as RateType;
+    const orderType = input.orderType as OrderType;
 
     const rateCard = await pricingRepository.findMatchingRateCard(
       rateType,

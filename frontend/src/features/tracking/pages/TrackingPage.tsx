@@ -4,6 +4,7 @@ import { trackingApi } from "../api/trackingApi";
 import { TrackingStatusCard } from "../components/TrackingStatusCard";
 import { OrderSummaryCard } from "../components/OrderSummaryCard";
 import { TrackingTimeline } from "../components/TrackingTimeline";
+import { RescheduleDeliveryCard } from "../components/RescheduleDeliveryCard";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { Card, CardHeader, CardTitle, CardContent } from "../../../components/ui/card";
 import { Activity } from "lucide-react";
@@ -46,8 +47,11 @@ export function TrackingPage() {
     <div className="space-y-8 max-w-5xl mx-auto pb-24">
       
       {/* Top Section */}
-      <section>
+      <section className="space-y-6">
         <TrackingStatusCard order={order} />
+        {order.status === "FAILED" && (
+          <RescheduleDeliveryCard orderId={order.id} />
+        )}
       </section>
 
       {/* Middle Section */}

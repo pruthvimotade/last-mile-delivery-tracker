@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { orderService } from "./order.service";
-import type { CreateOrderInput, QuoteInput, ListOrdersQuery, OrderIdParam } from "./order.validation";
+import type { CreateOrderInput, QuoteInput, ListOrdersQuery, OrderIdParam, RescheduleOrderInput } from "./order.validation";
 
 /**
  * POST /api/v1/orders/quote
@@ -61,6 +61,25 @@ export async function listOrders(req: Request, res: Response): Promise<void> {
 
   res.status(200).json({
     success: true,
+    data: result,
+  });
+}
+
+/**
+ * POST /api/v1/orders/:id/reschedule
+ *
+ * Reschedule a failed order and push it back to the assignment engine.
+ */
+export async function rescheduleOrder(req: Request, res: Response): Promise<void> {
+  const { id } = req.params as unknown as OrderIdParam;
+  const { requestedDate } = req.body as RescheduleOrderInput;
+  const customerId = req.user!.id; // Assume only authenticated customer can do this
+
+  const result = await orderService.rescheduleOrder(id, requestedDate, customerId);
+
+  res.status(200).json({
+    success: true,
+    message: "Order rescheduled successfully",
     data: result,
   });
 }

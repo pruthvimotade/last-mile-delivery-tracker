@@ -190,4 +190,37 @@ export const orderRepository = {
 
     return { orders, total };
   },
+
+  /**
+   * Transactionally records a reschedule, updates order status, and logs a tracking event.
+   */
+  async createRescheduleTransaction(orderId: string, requestedDate: Date) {
+    return prisma.$transaction(async (tx) => {
+      // 1. Insert Reschedule record
+      const reschedule = await tx.reschedule.create({
+        data: {
+          orderId,
+          requestedDate,
+        },
+      });
+
+      // 2. Update Order status
+      const order = await tx.order.update({
+        where: { id: orderId },
+        data: { status: "RESCHEDULED" },
+      });
+
+      // 3. Insert Tracking Event
+      await tx.trackingEvent.create({
+        data: {
+          orderId,
+          status: "RESCHEDULED",
+          description: `Delivery rescheduled for ${requestedDate.toLocaleDateString()}`,
+          metadata: { requestedDate: requestedDate.toISOString() },
+        },
+      });
+
+      return { reschedule, order };
+    });
+  },
 };

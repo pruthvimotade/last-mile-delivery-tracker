@@ -3,8 +3,10 @@ import { createApp } from "./app";
 import { env } from "./config/env.config";
 import { logger } from "./config/logger.config";
 import { prisma } from "./lib/prisma";
+import { cronService } from "./modules/cron/cron.service";
 
 const app = createApp();
+cronService.start();
 
 const server: Server = app.listen(env.PORT, () => {
   logger.info(`🚀 Server listening on port ${env.PORT} [${env.NODE_ENV}]`);

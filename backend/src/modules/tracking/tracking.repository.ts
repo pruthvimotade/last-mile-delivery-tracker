@@ -76,6 +76,44 @@ export const trackingRepository = {
         data: { status: params.status },
       });
 
+      // 3. Fix agent capacity leak on terminal states
+      const terminalStates = ["DELIVERED", "FAILED", "CANCELLED", "RETURNED"];
+      if (terminalStates.includes(params.status)) {
+        // Find the active assignment
+        const assignment = await tx.assignment.findFirst({
+          where: { orderId: params.orderId, status: "ACCEPTED" },
+        });
+
+        if (assignment) {
+          // Update assignment to COMPLETED or CANCELLED
+          const newStatus = params.status === "DELIVERED" ? "COMPLETED" : "CANCELLED";
+          await tx.assignment.update({
+            where: { id: assignment.id },
+            data: { status: newStatus, completedAt: new Date() }
+          });
+
+          // Safely decrement agent capacity
+          const agentStatus = await tx.agentStatus.findUnique({
+            where: { userId: assignment.agentId }
+          });
+
+          if (agentStatus && agentStatus.activeOrders > 0) {
+            const updatedActiveOrders = agentStatus.activeOrders - 1;
+            const newAvailability = (agentStatus.availability === "BUSY" && updatedActiveOrders < agentStatus.capacity) 
+              ? "ONLINE" 
+              : agentStatus.availability;
+
+            await tx.agentStatus.update({
+              where: { userId: assignment.agentId },
+              data: {
+                activeOrders: updatedActiveOrders,
+                availability: newAvailability
+              }
+            });
+          }
+        }
+      }
+
       return event;
     });
   },
