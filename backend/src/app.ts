@@ -6,6 +6,8 @@ import { router } from "./routes";
 import { notFoundHandler } from "./middlewares/notFound.middleware";
 import { errorHandler } from "./middlewares/error.middleware";
 
+import cors from "cors";
+
 /**
  * Builds and configures the Express application.
  * Kept separate from server.ts so the app can be imported directly
@@ -18,6 +20,13 @@ export function createApp(): Express {
   app.set("trust proxy", true);
 
   // ---- Core middleware ----
+  app.use(
+    cors({
+      origin: "http://localhost:5173",
+      credentials: true,
+    })
+  );
+
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
   app.use(httpLogger);

@@ -17,7 +17,9 @@ export interface AuthResponse {
   success: boolean;
   message?: string;
   data: {
-    token: string;
+    tokens: {
+      accessToken: string;
+    };
     user: User;
   };
 }
@@ -30,6 +32,11 @@ export const authApi = {
   
   register: async (payload: RegisterPayload): Promise<AuthResponse> => {
     const response = await api.post<AuthResponse>("/auth/register", payload);
+    return response.data;
+  },
+
+  getMe: async (): Promise<{ success: boolean; data: User }> => {
+    const response = await api.get<{ success: boolean; data: User }>("/auth/me");
     return response.data;
   }
 };

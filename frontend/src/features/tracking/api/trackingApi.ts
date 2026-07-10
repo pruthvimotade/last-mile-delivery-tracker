@@ -84,6 +84,11 @@ export const trackingApi = {
     return response.data.data;
   },
 
+  getTimeline: async (orderId: string): Promise<any> => {
+    const response = await api.get(`/tracking/${orderId}`);
+    return response.data.data;
+  },
+
   rescheduleDelivery: async (orderId: string, requestedDate: string) => {
     const response = await api.post(`/orders/${orderId}/reschedule`, { requestedDate });
     return response.data;

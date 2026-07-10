@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, type ReactNode, useEffect } from "react";
+import { authApi } from "../features/auth/api/authApi";
 
 export interface User {
   id: string;
@@ -22,19 +23,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // In a real app, you would validate the token with the backend here.
-    const token = localStorage.getItem("token");
-    const storedUser = localStorage.getItem("user");
-    
-    if (token && storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (e) {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
+    const initAuth = async () => {
+      const token = localStorage.getItem("token");
+      
+      if (token) {
+        try {
+          const res = await authApi.getMe();
+          if (res.success && res.data) {
+            setUser(res.data);
+            localStorage.setItem("user", JSON.stringify(res.data));
+          } else {
+            throw new Error("Invalid session");
+          }
+        } catch (e) {
+          localStorage.removeItem("token");
+          localStorage.removeItem("user");
+          setUser(null);
+        }
       }
-    }
-    setIsLoading(false);
+      setIsLoading(false);
+    };
+
+    initAuth();
 
     const handleUnauthorized = () => {
       logout();

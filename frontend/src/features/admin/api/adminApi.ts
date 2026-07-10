@@ -127,5 +127,15 @@ export const adminApi = {
       recentAssignments: allAssignments.slice(0, 5), // top 5
       recentTracking: allTrackingEvents.slice(0, 5) // top 5
     };
+  },
+
+  autoAssign: async (orderId: string): Promise<any> => {
+    const response = await api.post(`/assignments/auto/${orderId}`);
+    return response.data;
+  },
+
+  manualAssign: async (orderId: string, payload: { agentId: string; assignmentScore?: number; reason?: string }): Promise<any> => {
+    const response = await api.post(`/assignments/manual/${orderId}`, payload);
+    return response.data;
   }
 };
