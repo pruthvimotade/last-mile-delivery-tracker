@@ -6,10 +6,12 @@ import type { OrderIdParam, UpdateStatusInput } from "./tracking.validation";
  * GET /api/v1/tracking/:orderId
  *
  * Return the complete immutable tracking timeline for an order.
+ * Access-controlled: CUSTOMER sees only their own, AGENT only assigned, ADMIN all.
  */
 export async function getTimeline(req: Request, res: Response): Promise<void> {
   const { orderId } = req.params as unknown as OrderIdParam;
-  const timeline = await trackingService.getTimeline(orderId);
+  const caller = req.user!;
+  const timeline = await trackingService.getTimeline(orderId, caller);
 
   res.status(200).json({
     success: true,

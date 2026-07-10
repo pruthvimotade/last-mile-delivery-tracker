@@ -46,6 +46,15 @@ export function LoginForm() {
         case "AGENT":
           navigate("/agent", { replace: true });
           break;
+        case "DISPATCHER":
+          navigate("/dispatcher", { replace: true });
+          break;
+        case "WAREHOUSE":
+          navigate("/warehouse", { replace: true });
+          break;
+        case "CUSTOMER":
+          navigate("/dashboard", { replace: true });
+          break;
         default:
           navigate("/dashboard", { replace: true });
       }

@@ -127,14 +127,25 @@ export const assignmentService = {
 
     const pickupZone = order.pickupArea.zone;
 
-    // ── 2. Fetch all available agents ───────────────────────────────────
-    const allAgents = await assignmentRepository.findAvailableAgents();
+    // ── 2. Resolve pickup coordinates (from area centroid) ────────────────
+    // Use the order's actual pickup area lat/lng. Fall back to (0,0) only if
+    // the area has no centroid set (agents will receive distance score 0 and
+    // be ranked purely on availability, capacity, and idle time).
+    const pickupLat = order.pickupArea.latitude !== null
+      ? Number(order.pickupArea.latitude)
+      : 0;
+    const pickupLng = order.pickupArea.longitude !== null
+      ? Number(order.pickupArea.longitude)
+      : 0;
+
+    // ── 3. Fetch zone-scoped available agents ────────────────────────
+    const allAgents = await assignmentRepository.findAvailableAgents(pickupZone.id);
 
     if (allAgents.length === 0) {
       throw ApiError.badRequest("No available agents found");
     }
 
-    // ── 3. Filter agents with remaining capacity ────────────────────────
+    // ── 4. Filter agents with remaining capacity ───────────────────────
     const eligibleAgents = allAgents.filter(
       (a) => a.capacity > a.activeOrders,
     );
@@ -143,22 +154,12 @@ export const assignmentService = {
       throw ApiError.badRequest("All agents are at full capacity");
     }
 
-    // ── 4. Score agents ─────────────────────────────────────────────────
-    // Use first eligible agent's location as reference for pickup.
-    // We need a reference pickup point — use the first agent's coords as a
-    // rough proxy. In production, the pickup area would have centroid coords.
-    // For now, use (0,0) as a neutral reference if no agent has location.
-    const refAgent = eligibleAgents.find(
-      (a) => a.latitude !== null && a.longitude !== null,
-    );
-    const pickupLat = refAgent ? Number(refAgent.latitude) : 0;
-    const pickupLng = refAgent ? Number(refAgent.longitude) : 0;
-
+    // ── 5. Score agents using real pickup coordinates ─────────────────
     const scoredAgents = eligibleAgents.map((agent) =>
       scoreAgent(agent, pickupLat, pickupLng),
     );
 
-    // ── 5. Pick highest-scoring agent ───────────────────────────────────
+    // ── 6. Pick highest-scoring agent ────────────────────────────────
     scoredAgents.sort((a, b) => b.totalScore - a.totalScore);
     const best = scoredAgents[0];
 

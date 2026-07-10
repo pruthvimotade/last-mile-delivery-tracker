@@ -23,6 +23,8 @@ export interface OrderForAssignment {
   status: string;
   pickupArea: {
     id: string;
+    latitude: import("@prisma/client/runtime/library").Decimal | null;
+    longitude: import("@prisma/client/runtime/library").Decimal | null;
     zone: {
       id: string;
       name: string;

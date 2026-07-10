@@ -1,7 +1,7 @@
 import type { OrderStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
-import type { OrderStatusInfo, TrackingEventRow } from "./tracking.types";
+import type { OrderStatusInfo, OrderWithOwnership, TrackingEventRow } from "./tracking.types";
 
 // ─── Select sets ────────────────────────────────────────────────────────────
 
@@ -29,6 +29,25 @@ export const trackingRepository = {
         id: true,
         orderNumber: true,
         status: true,
+      },
+    });
+  },
+
+  /**
+   * Fetch the minimal order fields needed for ownership checks.
+   * Returns customerId and assignments so the service can enforce RBAC.
+   */
+  async findOrderWithOwnership(orderId: string): Promise<OrderWithOwnership | null> {
+    return prisma.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        customerId: true,
+        assignments: {
+          select: { agentId: true },
+        },
       },
     });
   },

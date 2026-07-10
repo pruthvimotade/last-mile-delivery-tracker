@@ -12,13 +12,14 @@ import { PackageDetailsCard } from "../components/PackageDetailsCard";
 import { PricingSummaryCard } from "../components/PricingSummaryCard";
 import { OrderConfirmationDialog } from "../components/OrderConfirmationDialog";
 import { Button } from "../../../components/ui/button";
+import { useToast } from "../../../contexts/ToastContext";
 
 export function CreateOrderPage() {
   const navigate = useNavigate();
+  const { error } = useToast();
   
   const [pricingSummary, setPricingSummary] = useState<CalculatePriceResponse["data"] | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [globalError, setGlobalError] = useState<string | null>(null);
 
   const methods = useForm<OrderFormData>({
     resolver: zodResolver(orderFormSchema),
@@ -37,10 +38,9 @@ export function CreateOrderPage() {
     mutationFn: orderApi.calculatePrice,
     onSuccess: (data) => {
       setPricingSummary(data.data);
-      setGlobalError(null);
     },
-    onError: (error: AxiosError<{ message?: string }>) => {
-      setGlobalError(error.response?.data?.message || "Failed to calculate price");
+    onError: (err: AxiosError<{ message?: string }>) => {
+      error(err.response?.data?.message || "Failed to calculate price");
       setPricingSummary(null);
     }
   });
@@ -51,8 +51,8 @@ export function CreateOrderPage() {
       // Redirect to tracking page
       navigate(`/tracking/${data.data.id}`);
     },
-    onError: (error: AxiosError<{ message?: string }>) => {
-      setGlobalError(error.response?.data?.message || "Failed to create order");
+    onError: (err: AxiosError<{ message?: string }>) => {
+      error(err.response?.data?.message || "Failed to create order");
       setShowConfirm(false);
     }
   });
@@ -115,12 +115,6 @@ export function CreateOrderPage() {
             </Button>
           )}
         </div>
-
-        {globalError && (
-          <div className="p-4 bg-destructive/10 text-destructive border border-destructive/20 rounded-md text-sm font-medium">
-            {globalError}
-          </div>
-        )}
 
         <div className="grid gap-6 lg:grid-cols-3 lg:gap-8 items-start">
           

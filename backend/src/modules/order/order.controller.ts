@@ -39,10 +39,12 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
  * GET /api/v1/orders/:id
  *
  * Get complete order details with assignments and tracking timeline.
+ * Access-controlled: CUSTOMER sees only their own, AGENT only assigned, ADMIN all.
  */
 export async function getOrderById(req: Request, res: Response): Promise<void> {
   const { id } = req.params as unknown as OrderIdParam;
-  const order = await orderService.getById(id);
+  const caller = req.user!;
+  const order = await orderService.getById(id, caller);
 
   res.status(200).json({
     success: true,
@@ -54,10 +56,12 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
  * GET /api/v1/orders
  *
  * List orders with pagination and optional filters.
+ * Access-controlled: CUSTOMER scoped to own orders, AGENT to assigned orders, ADMIN all.
  */
 export async function listOrders(req: Request, res: Response): Promise<void> {
   const query = req.query as unknown as ListOrdersQuery;
-  const result = await orderService.list(query);
+  const caller = req.user!;
+  const result = await orderService.list(query, caller);
 
   res.status(200).json({
     success: true,

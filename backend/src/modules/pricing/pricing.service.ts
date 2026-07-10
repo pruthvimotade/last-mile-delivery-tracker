@@ -1,4 +1,12 @@
+/**
+ * DECIMAL STRATEGY:
+ * To ensure money precision and align with the Indian currency system (Rupees/Paise),
+ * all internal money calculations use Prisma's Decimal (decimal.js). We avoid native 
+ * JS Numbers during calculation to prevent floating-point errors, and only convert 
+ * to Number at the final API response boundary.
+ */
 import type { OrderType, RateType } from "@prisma/client";
+import { Decimal } from "@prisma/client/runtime/library";
 import { logger } from "../../config/logger.config";
 import { ApiError } from "../../utils/ApiError";
 import { pricingRepository } from "./pricing.repository";
@@ -76,18 +84,22 @@ export const pricingService = {
     }
 
     // ── 6. Price calculation ────────────────────────────────────────────
-    const basePrice = Number(rateCard.basePrice);
-    const perUnitPrice = rateCard.perUnitPrice ? Number(rateCard.perUnitPrice) : 0;
-    const codSurcharge = Number(rateCard.codSurcharge);
+    const basePrice = rateCard.basePrice;
+    const perUnitPrice = rateCard.perUnitPrice ?? new Decimal(0);
+    const codSurcharge = rateCard.codSurcharge;
 
     // Base + weight-based component
-    const weightCharge = perUnitPrice * billableWeight;
-    const subtotal = basePrice + weightCharge;
+    const weightCharge = perUnitPrice.mul(billableWeight);
+    const subtotal = basePrice.add(weightCharge);
 
     // COD surcharge (only for COD payments)
-    const codCharge = input.paymentType === "COD" ? codSurcharge : 0;
+    const codCharge = input.paymentType === "COD" ? codSurcharge : new Decimal(0);
 
-    const finalPrice = subtotal + codCharge;
+    const finalPrice = subtotal.add(codCharge);
+
+    const subtotalNum = subtotal.toNumber();
+    const codChargeNum = codCharge.toNumber();
+    const finalPriceNum = finalPrice.toNumber();
 
     logger.info(
       {
@@ -96,7 +108,7 @@ export const pricingService = {
         zoneType,
         billableWeight: +billableWeight.toFixed(3),
         rateCard: rateCard.name,
-        finalPrice: +finalPrice.toFixed(2),
+        finalPrice: finalPriceNum,
       },
       "Price calculated",
     );
@@ -117,9 +129,9 @@ export const pricingService = {
       actualWeight: +input.actualWeight.toFixed(3),
       volumetricWeight: +volumetricWeight.toFixed(3),
       billableWeight: +billableWeight.toFixed(3),
-      basePrice: +subtotal.toFixed(2),
-      codCharge: +codCharge.toFixed(2),
-      finalPrice: +finalPrice.toFixed(2),
+      basePrice: subtotalNum,
+      codCharge: codChargeNum,
+      finalPrice: finalPriceNum,
     };
   },
 };

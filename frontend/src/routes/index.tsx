@@ -1,35 +1,77 @@
+import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { GlobalLayout } from "../layouts/GlobalLayout";
 import { DashboardLayout } from "../layouts/DashboardLayout";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { RoleProtectedRoute } from "./RoleProtectedRoute";
-import { NotFound } from "../pages/NotFound";
-import { LoginPage } from "../features/auth/pages/LoginPage";
-import { RegisterPage } from "../features/auth/pages/RegisterPage";
-import { CreateOrderPage } from "../features/orders/pages/CreateOrderPage";
-import { TrackingPage } from "../features/tracking/pages/TrackingPage";
-import { AgentDashboardPage } from "../features/agent/pages/AgentDashboardPage";
-import { AdminDashboardPage } from "../features/admin/pages/AdminDashboardPage";
-import { OrderListPage } from "../features/orders/pages/OrderListPage";
-import { CustomerDashboardPage } from "../features/dashboard/pages/CustomerDashboardPage";
+import { LoadingComponent } from "../components/LoadingComponent";
+
+// Lazy loading all pages for performance
+const LandingPage = lazy(() => import("../pages/LandingPage").then(m => ({ default: m.LandingPage })));
+const NotFound = lazy(() => import("../pages/NotFound").then(m => ({ default: m.NotFound })));
+const LoginPage = lazy(() => import("../features/auth/pages/LoginPage").then(m => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import("../features/auth/pages/RegisterPage").then(m => ({ default: m.RegisterPage })));
+
+const CustomerDashboardPage = lazy(() => import("../features/dashboard/pages/CustomerDashboardPage").then(m => ({ default: m.CustomerDashboardPage })));
+const CreateOrderPage = lazy(() => import("../features/orders/pages/CreateOrderPage").then(m => ({ default: m.CreateOrderPage })));
+const OrderListPage = lazy(() => import("../features/orders/pages/OrderListPage").then(m => ({ default: m.OrderListPage })));
+const TrackingPage = lazy(() => import("../features/tracking/pages/TrackingPage").then(m => ({ default: m.TrackingPage })));
+
+const AgentDashboardPage = lazy(() => import("../features/agent/pages/AgentDashboardPage").then(m => ({ default: m.AgentDashboardPage })));
+const AdminDashboardPage = lazy(() => import("../features/admin/pages/AdminDashboardPage").then(m => ({ default: m.AdminDashboardPage })));
+const DispatcherDashboardPage = lazy(() => import("../features/dispatcher/pages/DispatcherDashboardPage").then(m => ({ default: m.DispatcherDashboardPage })));
+const WarehouseDashboardPage = lazy(() => import("../features/warehouse/pages/WarehouseDashboardPage").then(m => ({ default: m.WarehouseDashboardPage })));
+
+// A helper wrapper to simplify suspense boundary
+const Lazy = ({ children }: { children: React.ReactNode }) => (
+  <Suspense fallback={<LoadingComponent />}>{children}</Suspense>
+);
 
 export const router = createBrowserRouter([
   {
     path: "/",
     element: <GlobalLayout />,
-    errorElement: <NotFound />,
+    errorElement: (
+      <Lazy>
+        <NotFound />
+      </Lazy>
+    ),
     children: [
       {
+        index: true,
+        element: (
+          <Lazy>
+            <LandingPage />
+          </Lazy>
+        ),
+      },
+      {
         path: "login",
-        element: <LoginPage />,
+        element: (
+          <Lazy>
+            <LoginPage />
+          </Lazy>
+        ),
       },
       {
         path: "register",
-        element: <RegisterPage />,
+        element: (
+          <Lazy>
+            <RegisterPage />
+          </Lazy>
+        ),
       },
       {
         path: "unauthorized",
-        element: <div className="p-8">Unauthorized Access</div>,
+        element: (
+          <div className="min-h-screen flex items-center justify-center bg-gray-50 text-center p-4">
+            <div className="max-w-md w-full bg-white shadow-lg rounded-xl p-8">
+              <h1 className="text-4xl font-bold text-red-600 mb-4">403</h1>
+              <h2 className="text-xl font-semibold mb-2">Access Denied</h2>
+              <p className="text-gray-500">You don't have permission to view this page.</p>
+            </div>
+          </div>
+        ),
       },
       // Protected routes wrapped in Dashboard Layout
       {
@@ -38,43 +80,97 @@ export const router = createBrowserRouter([
           {
             element: <DashboardLayout />,
             children: [
+              // Customer Routes
               {
-                index: true,
-                element: <Navigate to="/dashboard" replace />,
+                element: <RoleProtectedRoute allowedRoles={["CUSTOMER"]} />,
+                children: [
+                  {
+                    path: "dashboard",
+                    element: (
+                      <Lazy>
+                        <CustomerDashboardPage />
+                      </Lazy>
+                    ),
+                  },
+                  {
+                    path: "orders/create",
+                    element: (
+                      <Lazy>
+                        <CreateOrderPage />
+                      </Lazy>
+                    ),
+                  },
+                  {
+                    path: "orders",
+                    element: (
+                      <Lazy>
+                        <OrderListPage />
+                      </Lazy>
+                    ),
+                  },
+                  {
+                    path: "tracking/:orderId",
+                    element: (
+                      <Lazy>
+                        <TrackingPage />
+                      </Lazy>
+                    ),
+                  },
+                ],
               },
-              {
-                path: "dashboard",
-                element: <CustomerDashboardPage />,
-              },
-              {
-                path: "orders/create",
-                element: <CreateOrderPage />,
-              },
-              {
-                path: "orders",
-                element: <OrderListPage />,
-              },
-              {
-                path: "tracking/:orderId",
-                element: <TrackingPage />,
-              },
-              // Agent routes
+              // Agent Routes
               {
                 element: <RoleProtectedRoute allowedRoles={["AGENT"]} />,
                 children: [
                   {
                     path: "agent",
-                    element: <AgentDashboardPage />,
+                    element: (
+                      <Lazy>
+                        <AgentDashboardPage />
+                      </Lazy>
+                    ),
                   },
                 ],
               },
-              // Admin only routes
+              // Dispatcher Routes
+              {
+                element: <RoleProtectedRoute allowedRoles={["DISPATCHER"]} />,
+                children: [
+                  {
+                    path: "dispatcher",
+                    element: (
+                      <Lazy>
+                        <DispatcherDashboardPage />
+                      </Lazy>
+                    ),
+                  },
+                ],
+              },
+              // Warehouse Routes
+              {
+                element: <RoleProtectedRoute allowedRoles={["WAREHOUSE"]} />,
+                children: [
+                  {
+                    path: "warehouse",
+                    element: (
+                      <Lazy>
+                        <WarehouseDashboardPage />
+                      </Lazy>
+                    ),
+                  },
+                ],
+              },
+              // Admin Routes
               {
                 element: <RoleProtectedRoute allowedRoles={["ADMIN"]} />,
                 children: [
                   {
                     path: "admin",
-                    element: <AdminDashboardPage />,
+                    element: (
+                      <Lazy>
+                        <AdminDashboardPage />
+                      </Lazy>
+                    ),
                   },
                   {
                     path: "agents",

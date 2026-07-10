@@ -42,6 +42,15 @@ export interface OrderStatusInfo {
   status: OrderStatus;
 }
 
+/** Used by the service to enforce CUSTOMER/AGENT access control. */
+export interface OrderWithOwnership {
+  id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  customerId: string;
+  assignments: { agentId: string }[];
+}
+
 // ─── Service Input ──────────────────────────────────────────────────────────
 
 export interface UpdateStatusInput {

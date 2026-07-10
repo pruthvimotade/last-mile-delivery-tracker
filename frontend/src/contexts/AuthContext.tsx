@@ -5,7 +5,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  role: "ADMIN" | "AGENT" | "CUSTOMER";
+  role: "ADMIN" | "AGENT" | "CUSTOMER" | "DISPATCHER" | "WAREHOUSE";
 }
 
 interface AuthContextType {

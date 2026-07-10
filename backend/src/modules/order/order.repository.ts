@@ -160,13 +160,17 @@ export const orderRepository = {
   },
 
   /**
-   * List orders with pagination and optional filters.
+   * List orders with pagination and access-controlled filters.
+   * - customerId: restrict to one customer (CUSTOMER role)
+   * - agentId:   restrict to orders with an assignment for that agent (AGENT role)
+   * - No filter:  return everything (ADMIN role)
    */
   async findMany(params: {
     page: number;
     limit: number;
     status?: OrderStatus;
     customerId?: string;
+    agentId?: string;
   }): Promise<{ orders: OrderSummary[]; total: number }> {
     const where: Prisma.OrderWhereInput = {};
 
@@ -175,6 +179,10 @@ export const orderRepository = {
     }
     if (params.customerId) {
       where.customerId = params.customerId;
+    }
+    // AGENT: only orders where at least one assignment links to this agent
+    if (params.agentId) {
+      where.assignments = { some: { agentId: params.agentId } };
     }
 
     const [orders, total] = await prisma.$transaction([

@@ -49,6 +49,9 @@ model Area {
   pincode      String
   zoneId       String   @map("zone_id") @db.Uuid
   isActive     Boolean  @default(true) @map("is_active")
+  // Geographic centroid of this area — used for distance-based agent scoring
+  latitude     Decimal? @db.Decimal(10, 7)
+  longitude    Decimal? @db.Decimal(10, 7)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
   zone         Zone     @relation(fields: [zoneId], references: [id])
@@ -95,7 +98,7 @@ model Order {
   actualWeight        Decimal         @map("actual_weight") @db.Decimal(10, 3)
   volumetricWeight    Decimal?        @map("volumetric_weight") @db.Decimal(10, 3)
   billableWeight      Decimal         @map("billable_weight") @db.Decimal(10, 3)
-  orderType           OrderType       @default(STANDARD) @map("order_type")
+  orderType           OrderType       @default(B2C) @map("order_type")
   paymentType         PaymentType     @default(PREPAID) @map("payment_type")
   calculatedPrice     Decimal         @map("calculated_price") @db.Decimal(10, 2)
   status              OrderStatus     @default(PENDING)
@@ -218,6 +221,8 @@ enum UserRole {
   ADMIN
   CUSTOMER
   AGENT
+  DISPATCHER
+  WAREHOUSE
 }
 
 enum UserStatus {
@@ -228,10 +233,8 @@ enum UserStatus {
 }
 
 enum OrderType {
-  STANDARD
-  EXPRESS
-  SAME_DAY
-  SCHEDULED
+  B2B
+  B2C
 }
 
 enum PaymentType {
@@ -244,6 +247,8 @@ enum RateType {
   PER_KG
   PER_KM
   FLAT
+  INTRA_ZONE
+  INTER_ZONE
 }
 
 enum OrderStatus {

@@ -23,6 +23,14 @@ const envSchema = z.object({
   SMTP_USER: z.string().min(1, "SMTP_USER is required"),
   SMTP_PASS: z.string().min(1, "SMTP_PASS is required"),
   SMTP_FROM: z.string().email("SMTP_FROM must be a valid email address"),
+
+  /**
+   * Comma-separated list of allowed CORS origins.
+   * Example: "https://app.example.com,https://admin.example.com"
+   * Defaults to http://localhost:5173 in development only.
+   * Must be explicitly set in production.
+   */
+  CORS_ORIGIN: z.string().default("http://localhost:5173"),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -1,4 +1,4 @@
-import type { OrderStatus } from "@prisma/client";
+import type { OrderStatus, UserRole } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { logger } from "../../config/logger.config";
 import { ApiError } from "../../utils/ApiError";
@@ -11,16 +11,37 @@ import {
   type UpdateStatusInput,
 } from "./tracking.types";
 
+/** Caller identity for ownership checks. */
+export interface TrackingCaller {
+  id: string;
+  role: UserRole;
+}
+
 // ─── Service ────────────────────────────────────────────────────────────────
 
 export const trackingService = {
   /**
    * GET timeline — returns the complete immutable tracking history for an order.
+   * Enforces ownership:
+   *   - CUSTOMER may only fetch timelines for their own orders.
+   *   - AGENT may only fetch timelines for orders assigned to them.
+   *   - ADMIN may fetch any order's timeline.
    */
-  async getTimeline(orderId: string): Promise<TrackingTimeline> {
-    const order = await trackingRepository.findOrderStatus(orderId);
+  async getTimeline(orderId: string, caller: TrackingCaller): Promise<TrackingTimeline> {
+    const order = await trackingRepository.findOrderWithOwnership(orderId);
     if (!order) {
       throw ApiError.notFound("Order not found");
+    }
+
+    if (caller.role === "CUSTOMER" && order.customerId !== caller.id) {
+      throw ApiError.forbidden("You do not have permission to view this order");
+    }
+
+    if (caller.role === "AGENT") {
+      const isAssigned = order.assignments.some((a) => a.agentId === caller.id);
+      if (!isAssigned) {
+        throw ApiError.forbidden("You do not have permission to view this order");
+      }
     }
 
     const events = await trackingRepository.findTimeline(orderId);

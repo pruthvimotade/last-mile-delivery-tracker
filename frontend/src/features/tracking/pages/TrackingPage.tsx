@@ -5,6 +5,7 @@ import { TrackingStatusCard } from "../components/TrackingStatusCard";
 import { OrderSummaryCard } from "../components/OrderSummaryCard";
 import { TrackingTimeline } from "../components/TrackingTimeline";
 import { RescheduleDeliveryCard } from "../components/RescheduleDeliveryCard";
+import { TrackingMap } from "../components/TrackingMap";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { Card, CardHeader, CardTitle, CardContent } from "../../../components/ui/card";
 import { Activity } from "lucide-react";
@@ -55,8 +56,25 @@ export function TrackingPage() {
       </section>
 
       {/* Middle Section */}
-      <section>
+      <section className="grid md:grid-cols-2 gap-6">
         <OrderSummaryCard order={order} />
+        <Card className="flex flex-col h-full">
+          <CardHeader className="border-b bg-muted/30 pb-4">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Activity className="h-5 w-5 text-primary" />
+              Live Map
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0 flex-1">
+            <TrackingMap 
+              status={order.status}
+              pickupLat={Number(order.pickupArea?.latitude) || 18.95}
+              pickupLng={Number(order.pickupArea?.longitude) || 72.83}
+              dropLat={Number(order.dropArea?.latitude) || 19.1}
+              dropLng={Number(order.dropArea?.longitude) || 72.9}
+            />
+          </CardContent>
+        </Card>
       </section>
 
       {/* Bottom Section */}

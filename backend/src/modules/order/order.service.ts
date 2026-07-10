@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import type { OrderType, PaymentType } from "@prisma/client";
+import type { OrderType, PaymentType, UserRole } from "@prisma/client";
 import { logger } from "../../config/logger.config";
 import { ApiError } from "../../utils/ApiError";
 import { pricingService } from "../pricing";
@@ -11,6 +11,12 @@ import type {
   QuoteResponse,
 } from "./order.types";
 import type { ListOrdersQuery, QuoteInput } from "./order.validation";
+
+/** Caller identity injected from req.user by the controller. */
+export interface OrderCaller {
+  id: string;
+  role: UserRole;
+}
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -103,12 +109,27 @@ export const orderService = {
 
   /**
    * Get complete order details by ID.
+   * Enforces ownership:
+   *   - CUSTOMER may only fetch their own orders.
+   *   - AGENT may only fetch orders assigned to them.
+   *   - ADMIN may fetch any order.
    */
-  async getById(orderId: string) {
+  async getById(orderId: string, caller: OrderCaller) {
     const order = await orderRepository.findById(orderId);
 
     if (!order) {
       throw ApiError.notFound("Order not found");
+    }
+
+    if (caller.role === "CUSTOMER" && order.customerId !== caller.id) {
+      throw ApiError.forbidden("You do not have permission to view this order");
+    }
+
+    if (caller.role === "AGENT") {
+      const isAssigned = order.assignments.some((a) => a.agent.id === caller.id);
+      if (!isAssigned) {
+        throw ApiError.forbidden("You do not have permission to view this order");
+      }
     }
 
     return order;
@@ -116,13 +137,30 @@ export const orderService = {
 
   /**
    * List orders with pagination and filters.
+   * Enforces ownership:
+   *   - CUSTOMER sees only their own orders (ignores any client-supplied customerId).
+   *   - AGENT sees only orders they are assigned to.
+   *   - ADMIN sees all orders (may optionally filter by customerId query param).
    */
-  async list(query: ListOrdersQuery): Promise<PaginatedOrders> {
+  async list(query: ListOrdersQuery, caller: OrderCaller): Promise<PaginatedOrders> {
+    let customerId: string | undefined;
+    let agentId: string | undefined;
+
+    if (caller.role === "CUSTOMER") {
+      customerId = caller.id; // Force-scope to their own orders
+    } else if (caller.role === "AGENT") {
+      agentId = caller.id;
+    } else {
+      // ADMIN — allow optional customerId filter from query params
+      customerId = query.customerId;
+    }
+
     const { orders, total } = await orderRepository.findMany({
       page: query.page,
       limit: query.limit,
       status: query.status,
-      customerId: query.customerId,
+      customerId,
+      agentId,
     });
 
     return {
