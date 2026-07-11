@@ -5,12 +5,22 @@ import type { PricingBreakdown } from "../pricing";
 // ─── Service Input ──────────────────────────────────────────────────────────
 
 export interface CreateOrderInput {
-  pickupAreaId: string;
-  dropAreaId: string;
+  pickupAreaId?: string;
+  pickupPincode?: string;
+  dropAreaId?: string;
+  dropPincode?: string;
   pickupAddress: string;
+  pickupAddressLine2?: string;
   pickupContact: string;
+  pickupLatitude: number;
+  pickupLongitude: number;
+  pickupPlaceId: string;
   dropAddress: string;
+  dropAddressLine2?: string;
   dropContact: string;
+  dropLatitude: number;
+  dropLongitude: number;
+  dropPlaceId: string;
   length: number;
   width: number;
   height: number;
@@ -36,9 +46,17 @@ export interface OrderCreateData {
   pickupAreaId: string;
   dropAreaId: string;
   pickupAddress: string;
+  pickupAddressLine2?: string;
   pickupContact: string;
+  pickupLatitude: Decimal;
+  pickupLongitude: Decimal;
+  pickupPlaceId: string;
   dropAddress: string;
+  dropAddressLine2?: string;
   dropContact: string;
+  dropLatitude: Decimal;
+  dropLongitude: Decimal;
+  dropPlaceId: string;
   lengthCm: number;
   widthCm: number;
   heightCm: number;

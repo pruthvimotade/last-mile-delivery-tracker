@@ -1,9 +1,9 @@
 import { api } from "../../../api/axios";
-import type { PaginatedOrders } from "../../agent/api/agentApi";
+import type { GetOrdersResponse } from "../../orders/api/orderApi";
 
 export const dispatcherApi = {
-  getPendingOrders: async () => {
-    const response = await api.get<{ data: PaginatedOrders }>("/orders", {
+  getPendingOrders: async (): Promise<GetOrdersResponse["data"]> => {
+    const response = await api.get<GetOrdersResponse>("/orders", {
       params: { status: "PENDING", limit: 50, page: 1 }
     });
     return response.data.data;

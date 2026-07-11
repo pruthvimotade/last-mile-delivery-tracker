@@ -2,11 +2,19 @@ import { z } from "zod";
 
 export const calculatePriceSchema = z.object({
   pickupAreaId: z
-    .string({ required_error: "pickupAreaId is required" })
-    .uuid("pickupAreaId must be a valid UUID"),
+    .string()
+    .uuid("pickupAreaId must be a valid UUID")
+    .optional(),
+  pickupPincode: z
+    .string()
+    .optional(),
   dropAreaId: z
-    .string({ required_error: "dropAreaId is required" })
-    .uuid("dropAreaId must be a valid UUID"),
+    .string()
+    .uuid("dropAreaId must be a valid UUID")
+    .optional(),
+  dropPincode: z
+    .string()
+    .optional(),
   length: z
     .number({ required_error: "length is required" })
     .positive("length must be positive"),

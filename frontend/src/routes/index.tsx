@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter } from "react-router-dom";
 import { GlobalLayout } from "../layouts/GlobalLayout";
 import { DashboardLayout } from "../layouts/DashboardLayout";
 import { ProtectedRoute } from "./ProtectedRoute";
@@ -178,6 +178,14 @@ export const router = createBrowserRouter([
                     element: (
                       <Lazy>
                         <RateCardsPage />
+                      </Lazy>
+                    ),
+                  },
+                  {
+                    path: "admin/agents",
+                    element: (
+                      <Lazy>
+                        <AgentsPage />
                       </Lazy>
                     ),
                   },

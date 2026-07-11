@@ -4,11 +4,19 @@ import { z } from "zod";
 
 export const quoteSchema = z.object({
   pickupAreaId: z
-    .string({ required_error: "pickupAreaId is required" })
-    .uuid("pickupAreaId must be a valid UUID"),
+    .string()
+    .uuid("pickupAreaId must be a valid UUID")
+    .optional(),
+  pickupPincode: z
+    .string()
+    .optional(),
   dropAreaId: z
-    .string({ required_error: "dropAreaId is required" })
-    .uuid("dropAreaId must be a valid UUID"),
+    .string()
+    .uuid("dropAreaId must be a valid UUID")
+    .optional(),
+  dropPincode: z
+    .string()
+    .optional(),
   length: z
     .number({ required_error: "length is required" })
     .positive("length must be positive"),
@@ -35,27 +43,61 @@ export type QuoteInput = z.infer<typeof quoteSchema>;
 
 export const createOrderSchema = z.object({
   pickupAreaId: z
-    .string({ required_error: "pickupAreaId is required" })
-    .uuid("pickupAreaId must be a valid UUID"),
+    .string()
+    .uuid("pickupAreaId must be a valid UUID")
+    .optional(),
+  pickupPincode: z
+    .string()
+    .optional(),
   dropAreaId: z
-    .string({ required_error: "dropAreaId is required" })
-    .uuid("dropAreaId must be a valid UUID"),
+    .string()
+    .uuid("dropAreaId must be a valid UUID")
+    .optional(),
+  dropPincode: z
+    .string()
+    .optional(),
   pickupAddress: z
     .string({ required_error: "pickupAddress is required" })
     .trim()
     .min(1, "pickupAddress must not be empty"),
+  pickupAddressLine2: z
+    .string()
+    .trim()
+    .max(200, "pickupAddressLine2 must not exceed 200 characters")
+    .optional(),
   pickupContact: z
     .string({ required_error: "pickupContact is required" })
     .trim()
     .min(1, "pickupContact must not be empty"),
+  pickupLatitude: z
+    .number({ required_error: "pickupLatitude is required" }),
+  pickupLongitude: z
+    .number({ required_error: "pickupLongitude is required" }),
+  pickupPlaceId: z
+    .string({ required_error: "pickupPlaceId is required" })
+    .trim()
+    .min(1, "pickupPlaceId must not be empty"),
   dropAddress: z
     .string({ required_error: "dropAddress is required" })
     .trim()
     .min(1, "dropAddress must not be empty"),
+  dropAddressLine2: z
+    .string()
+    .trim()
+    .max(200, "dropAddressLine2 must not exceed 200 characters")
+    .optional(),
   dropContact: z
     .string({ required_error: "dropContact is required" })
     .trim()
     .min(1, "dropContact must not be empty"),
+  dropLatitude: z
+    .number({ required_error: "dropLatitude is required" }),
+  dropLongitude: z
+    .number({ required_error: "dropLongitude is required" }),
+  dropPlaceId: z
+    .string({ required_error: "dropPlaceId is required" })
+    .trim()
+    .min(1, "dropPlaceId must not be empty"),
   length: z
     .number({ required_error: "length is required" })
     .positive("length must be positive"),

@@ -2,16 +2,13 @@ import { useFormContext } from "react-hook-form";
 import { useQuery } from "@tanstack/react-query";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
-import { Select } from "../../../components/ui/select";
-import { GoogleAddressAutocomplete } from "../../../components/ui/GoogleAddressAutocomplete";
+import { GoogleAddressAutocomplete } from "../../../components/maps/GoogleAddressAutocomplete";
 import type { OrderFormData } from "../schemas/orderSchemas";
 import { orderApi } from "../api/orderApi";
 
 interface AddressInputProps {
   type: "pickup" | "drop";
 }
-
-
 
 export function AddressInput({ type }: AddressInputProps) {
   const {
@@ -21,7 +18,7 @@ export function AddressInput({ type }: AddressInputProps) {
     formState: { errors },
   } = useFormContext<OrderFormData>();
 
-  const { data: areasData, isLoading } = useQuery({
+  const { data: areasData } = useQuery({
     queryKey: ["areas"],
     queryFn: () => orderApi.getAreas(),
   });
@@ -29,13 +26,24 @@ export function AddressInput({ type }: AddressInputProps) {
   const areas = areasData?.data || [];
   const typeErrors = errors[type];
 
-  const handleAddressSelect = (address: string, pincode?: string) => {
-    setValue(`${type}.addressLine`, address, { shouldValidate: true });
+  const handleAddressSelect = (
+    address: string,
+    lat: number,
+    lng: number,
+    placeId: string,
+    pincode?: string
+  ) => {
+    setValue(`${type}.addressLine1`, address, { shouldValidate: true });
+    setValue(`${type}.latitude`, lat, { shouldValidate: true });
+    setValue(`${type}.longitude`, lng, { shouldValidate: true });
+    setValue(`${type}.placeId`, placeId, { shouldValidate: true });
+    setValue(`${type}.pincode`, pincode || "", { shouldValidate: true });
+
     if (pincode) {
-      const matchingArea = areas.find((a: any) => a.pincode === pincode);
-      if (matchingArea) {
-        setValue(`${type}.areaId`, matchingArea.id, { shouldValidate: true });
-      }
+      const isServiced = areas.some((a: any) => a.pincode === pincode);
+      setValue(`${type}.isServiceable`, isServiced, { shouldValidate: true });
+    } else {
+      setValue(`${type}.isServiceable`, false, { shouldValidate: true });
     }
   };
 
@@ -68,28 +76,34 @@ export function AddressInput({ type }: AddressInputProps) {
 
       <div className="space-y-2 sm:col-span-2">
         <GoogleAddressAutocomplete
-          id={`${type}.addressLine`}
-          label="Street Address"
-          value={watch(`${type}.addressLine`) || ""}
-          onChange={(val) => setValue(`${type}.addressLine`, val, { shouldValidate: true })}
-          onSelectAddress={handleAddressSelect}
-          placeholder="123 Main St, Apt 4B"
-          error={typeErrors?.addressLine?.message as string}
+          id={`${type}.addressLine1`}
+          label="Address Line 1 *"
+          value={watch(`${type}.addressLine1`) || ""}
+          onChange={(val) => {
+            setValue(`${type}.addressLine1`, val, { shouldValidate: true });
+            if (!val) {
+              setValue(`${type}.latitude`, undefined as any, { shouldValidate: true });
+              setValue(`${type}.longitude`, undefined as any, { shouldValidate: true });
+              setValue(`${type}.placeId`, "", { shouldValidate: true });
+              setValue(`${type}.pincode`, "", { shouldValidate: true });
+              setValue(`${type}.isServiceable`, undefined as any, { shouldValidate: true });
+            }
+          }}
+          onAddressSelected={handleAddressSelect}
+          placeholder="Start typing your address..."
+          error={(typeErrors?.addressLine1?.message || typeErrors?.placeId?.message || typeErrors?.isServiceable?.message) as string}
         />
       </div>
 
       <div className="space-y-2 sm:col-span-2">
-        <Label htmlFor={`${type}.areaId`}>Area</Label>
-        <Select id={`${type}.areaId`} {...register(`${type}.areaId`)} disabled={isLoading}>
-          <option value="">{isLoading ? "Loading areas..." : "Select an area..."}</option>
-          {areas.map((area) => (
-            <option key={area.id} value={area.id}>
-              {area.name} - {area.pincode}
-            </option>
-          ))}
-        </Select>
-        {typeErrors?.areaId && (
-          <p className="text-sm text-destructive">{typeErrors.areaId.message}</p>
+        <Label htmlFor={`${type}.addressLine2`}>Apartment / Flat / Floor / Landmark (Optional)</Label>
+        <Input
+          id={`${type}.addressLine2`}
+          placeholder="Apartment, suite, unit, building, floor, etc."
+          {...register(`${type}.addressLine2`)}
+        />
+        {typeErrors?.addressLine2 && (
+          <p className="text-sm text-destructive">{typeErrors.addressLine2.message as string}</p>
         )}
       </div>
     </div>

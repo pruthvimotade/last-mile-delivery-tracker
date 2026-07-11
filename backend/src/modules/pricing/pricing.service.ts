@@ -38,6 +38,11 @@ export const pricingService = {
   async calculateForOrder(input: CalculatePriceInput): Promise<PricingCalculation> {
     return calculatePrecisely(input);
   },
+
+  /** Resolve an active Area by pincode. */
+  async resolveAreaByPincode(pincode: string): Promise<any> {
+    return pricingRepository.findAreaByPincode(pincode);
+  },
 };
 
 async function calculatePrecisely(input: CalculatePriceInput): Promise<PricingCalculation> {
@@ -54,15 +59,31 @@ async function calculatePrecisely(input: CalculatePriceInput): Promise<PricingCa
    */
     // ── 1. Fetch areas ──────────────────────────────────────────────────
     const [pickupArea, dropArea] = await Promise.all([
-      pricingRepository.findAreaWithZone(input.pickupAreaId),
-      pricingRepository.findAreaWithZone(input.dropAreaId),
+      input.pickupAreaId
+        ? pricingRepository.findAreaWithZone(input.pickupAreaId)
+        : input.pickupPincode
+        ? pricingRepository.findAreaByPincode(input.pickupPincode)
+        : null,
+      input.dropAreaId
+        ? pricingRepository.findAreaWithZone(input.dropAreaId)
+        : input.dropPincode
+        ? pricingRepository.findAreaByPincode(input.dropPincode)
+        : null,
     ]);
 
     if (!pickupArea) {
-      throw ApiError.badRequest("Pickup area not found or inactive");
+      throw ApiError.badRequest(
+        input.pickupPincode
+          ? `Sorry, we currently do not provide delivery services to the pickup location (Pincode: ${input.pickupPincode}).`
+          : "Pickup area not found or inactive"
+      );
     }
     if (!dropArea) {
-      throw ApiError.badRequest("Drop area not found or inactive");
+      throw ApiError.badRequest(
+        input.dropPincode
+          ? `Sorry, we currently do not provide delivery services to the drop location (Pincode: ${input.dropPincode}).`
+          : "Drop area not found or inactive"
+      );
     }
 
     // ── 2. Zone classification ──────────────────────────────────────────

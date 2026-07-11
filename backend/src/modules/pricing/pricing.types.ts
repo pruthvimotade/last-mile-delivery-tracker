@@ -7,8 +7,10 @@ export type ZoneType = "INTRA_ZONE" | "INTER_ZONE";
 // ─── Service Input ──────────────────────────────────────────────────────────
 
 export interface CalculatePriceInput {
-  pickupAreaId: string;
-  dropAreaId: string;
+  pickupAreaId?: string;
+  dropAreaId?: string;
+  pickupPincode?: string;
+  dropPincode?: string;
   length: number;
   width: number;
   height: number;

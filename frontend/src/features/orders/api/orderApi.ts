@@ -9,8 +9,10 @@ export interface Area {
 }
 
 export interface CalculatePricePayload {
-  pickupAreaId: string;
-  dropAreaId: string;
+  pickupAreaId?: string;
+  pickupPincode?: string;
+  dropAreaId?: string;
+  dropPincode?: string;
   length: number;
   width: number;
   height: number;
@@ -36,9 +38,17 @@ export interface CalculatePriceResponse {
 
 export interface CreateOrderPayload extends CalculatePricePayload {
   pickupAddress: string;
+  pickupAddressLine2?: string;
   pickupContact: string;
+  pickupLatitude: number;
+  pickupLongitude: number;
+  pickupPlaceId: string;
   dropAddress: string;
+  dropAddressLine2?: string;
   dropContact: string;
+  dropLatitude: number;
+  dropLongitude: number;
+  dropPlaceId: string;
   description?: string;
   specialInstructions?: string;
   customerId?: string;
@@ -80,6 +90,10 @@ export interface GetOrdersParams {
   page?: number;
   limit?: number;
   status?: string;
+  orderType?: string;
+  paymentType?: string;
+  dateFrom?: string;
+  dateTo?: string;
 }
 
 export const orderApi = {

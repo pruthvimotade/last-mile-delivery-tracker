@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import type { OrderType, PaymentType, UserRole } from "@prisma/client";
+import { Decimal } from "@prisma/client/runtime/library";
 import { logger } from "../../config/logger.config";
 import { ApiError } from "../../utils/ApiError";
 import { pricingService } from "../pricing";
@@ -41,7 +42,9 @@ export const orderService = {
   async quote(input: QuoteInput): Promise<QuoteResponse> {
     const pricing = await pricingService.calculate({
       pickupAreaId: input.pickupAreaId,
+      pickupPincode: input.pickupPincode,
       dropAreaId: input.dropAreaId,
+      dropPincode: input.dropPincode,
       length: input.length,
       width: input.width,
       height: input.height,
@@ -59,10 +62,36 @@ export const orderService = {
    * 2. Persist order + initial tracking event in a transaction
    */
   async create(input: CreateOrderInput, customerId: string) {
+    // Resolve area by pincode if areaId not provided
+    let pickupAreaId = input.pickupAreaId;
+    let dropAreaId = input.dropAreaId;
+
+    if (!pickupAreaId && input.pickupPincode) {
+      const area = await pricingService.resolveAreaByPincode(input.pickupPincode);
+      if (!area) {
+        throw ApiError.badRequest(`Sorry, we currently do not provide delivery services to the pickup location (Pincode: ${input.pickupPincode}).`);
+      }
+      pickupAreaId = area.id;
+    }
+    if (!dropAreaId && input.dropPincode) {
+      const area = await pricingService.resolveAreaByPincode(input.dropPincode);
+      if (!area) {
+        throw ApiError.badRequest(`Sorry, we currently do not provide delivery services to the drop location (Pincode: ${input.dropPincode}).`);
+      }
+      dropAreaId = area.id;
+    }
+
+    if (!pickupAreaId) {
+      throw ApiError.badRequest("pickupAreaId or pickupPincode is required");
+    }
+    if (!dropAreaId) {
+      throw ApiError.badRequest("dropAreaId or dropPincode is required");
+    }
+
     // ── 1. Server-side pricing ──────────────────────────────────────────
     const pricing = await pricingService.calculateForOrder({
-      pickupAreaId: input.pickupAreaId,
-      dropAreaId: input.dropAreaId,
+      pickupAreaId,
+      dropAreaId,
       length: input.length,
       width: input.width,
       height: input.height,
@@ -77,12 +106,20 @@ export const orderService = {
     const order = await orderRepository.createWithTracking({
       orderNumber,
       customerId,
-      pickupAreaId: input.pickupAreaId,
-      dropAreaId: input.dropAreaId,
+      pickupAreaId,
+      dropAreaId,
       pickupAddress: input.pickupAddress,
+      pickupAddressLine2: input.pickupAddressLine2,
       pickupContact: input.pickupContact,
+      pickupLatitude: new Decimal(input.pickupLatitude),
+      pickupLongitude: new Decimal(input.pickupLongitude),
+      pickupPlaceId: input.pickupPlaceId,
       dropAddress: input.dropAddress,
+      dropAddressLine2: input.dropAddressLine2,
       dropContact: input.dropContact,
+      dropLatitude: new Decimal(input.dropLatitude),
+      dropLongitude: new Decimal(input.dropLongitude),
+      dropPlaceId: input.dropPlaceId,
       lengthCm: input.length,
       widthCm: input.width,
       heightCm: input.height,

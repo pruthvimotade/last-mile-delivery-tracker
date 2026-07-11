@@ -78,4 +78,15 @@ const DialogFooter = ({
 )
 DialogFooter.displayName = "DialogFooter"
 
-export { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter }
+interface DialogContentProps extends React.HTMLAttributes<HTMLDivElement> {
+  children: React.ReactNode;
+}
+
+const DialogContent = ({ children, className, ...props }: DialogContentProps) => (
+  <div className={className} {...props}>
+    {children}
+  </div>
+);
+DialogContent.displayName = "DialogContent";
+
+export { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogContent }

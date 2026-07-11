@@ -8,7 +8,7 @@ import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
 import { formatINR } from "../../../utils/currency";
 import { Loader2 } from "lucide-react";
-import { useToast } from "../../../hooks/useToast";
+import { useToast } from "../../../contexts/ToastContext";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../../../components/ui/dialog";
 import { Label } from "../../../components/ui/label";
 import { Select } from "../../../components/ui/select";

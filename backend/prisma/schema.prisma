@@ -90,9 +90,17 @@ model Order {
   pickupAreaId        String          @map("pickup_area_id") @db.Uuid
   dropAreaId          String          @map("drop_area_id") @db.Uuid
   pickupAddress       String          @map("pickup_address")
+  pickupAddressLine2  String?         @map("pickup_address_line2")
   pickupContact       String          @map("pickup_contact")
   dropAddress         String          @map("drop_address")
+  dropAddressLine2    String?         @map("drop_address_line2")
   dropContact         String          @map("drop_contact")
+  pickupLatitude      Decimal?        @map("pickup_latitude") @db.Decimal(10, 7)
+  pickupLongitude     Decimal?        @map("pickup_longitude") @db.Decimal(10, 7)
+  pickupPlaceId       String?         @map("pickup_place_id")
+  dropLatitude        Decimal?        @map("drop_latitude") @db.Decimal(10, 7)
+  dropLongitude       Decimal?        @map("drop_longitude") @db.Decimal(10, 7)
+  dropPlaceId         String?         @map("drop_place_id")
   lengthCm            Decimal?        @map("length_cm") @db.Decimal(10, 2)
   widthCm             Decimal?        @map("width_cm") @db.Decimal(10, 2)
   heightCm            Decimal?        @map("height_cm") @db.Decimal(10, 2)

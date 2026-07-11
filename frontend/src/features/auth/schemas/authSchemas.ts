@@ -47,7 +47,7 @@ export const registerSchema = z.object({
     .regex(/^\+91[6-9]\d{9}$/, "Use Indian E.164 format, for example +919876543210")
     .optional()
     .or(z.literal("")),
-  role: portalRoleSchema.default("CUSTOMER"),
+  role: portalRoleSchema,
 }).refine((data) => data.password === data.confirmPassword, {
   message: "Passwords do not match",
   path: ["confirmPassword"],

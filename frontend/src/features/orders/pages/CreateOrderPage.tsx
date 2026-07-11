@@ -75,8 +75,8 @@ export function CreateOrderPage() {
 
     const data = getValues();
     calculateMutation.mutate({
-      pickupAreaId: data.pickup.areaId,
-      dropAreaId: data.drop.areaId,
+      pickupPincode: data.pickup.pincode,
+      dropPincode: data.drop.pincode,
       length: data.packageDetails.length,
       width: data.packageDetails.width,
       height: data.packageDetails.height,
@@ -89,12 +89,20 @@ export function CreateOrderPage() {
   const onFinalSubmit = () => {
     const data = getValues();
     createMutation.mutate({
-      pickupAreaId: data.pickup.areaId,
-      dropAreaId: data.drop.areaId,
-      pickupAddress: data.pickup.addressLine,
+      pickupPincode: data.pickup.pincode,
+      dropPincode: data.drop.pincode,
+      pickupAddress: data.pickup.addressLine1,
+      pickupAddressLine2: data.pickup.addressLine2,
       pickupContact: `${data.pickup.contactName} - ${data.pickup.phone}`,
-      dropAddress: data.drop.addressLine,
+      pickupLatitude: data.pickup.latitude,
+      pickupLongitude: data.pickup.longitude,
+      pickupPlaceId: data.pickup.placeId,
+      dropAddress: data.drop.addressLine1,
+      dropAddressLine2: data.drop.addressLine2,
       dropContact: `${data.drop.contactName} - ${data.drop.phone}`,
+      dropLatitude: data.drop.latitude,
+      dropLongitude: data.drop.longitude,
+      dropPlaceId: data.drop.placeId,
       length: data.packageDetails.length,
       width: data.packageDetails.width,
       height: data.packageDetails.height,

@@ -43,6 +43,16 @@ export const pricingRepository = {
   },
 
   /**
+   * Fetch an area by Pincode, including its parent zone.
+   */
+  async findAreaByPincode(pincode: string): Promise<AreaWithZone | null> {
+    return prisma.area.findFirst({
+      where: { pincode, isActive: true },
+      select: areaWithZoneSelect,
+    });
+  },
+
+  /**
    * Find an active rate card that matches:
    *   - zone type (INTRA_ZONE / INTER_ZONE)
    *   - order type (B2B / B2C)

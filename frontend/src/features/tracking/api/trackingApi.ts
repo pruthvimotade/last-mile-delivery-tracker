@@ -21,6 +21,10 @@ export interface TrackingEvent {
   longitude: number | null;
   metadata: any | null;
   createdAt: string;
+  order?: {
+    id: string;
+    orderNumber: string;
+  } | null;
 }
 
 export interface OrderWithTracking {
@@ -55,11 +59,15 @@ export interface OrderWithTracking {
     id: string;
     name: string;
     zone: { id: string; name: string };
+    latitude?: number | null;
+    longitude?: number | null;
   };
   dropArea: {
     id: string;
     name: string;
     zone: { id: string; name: string };
+    latitude?: number | null;
+    longitude?: number | null;
   };
   assignments: {
     id: string;

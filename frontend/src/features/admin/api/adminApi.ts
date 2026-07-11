@@ -1,6 +1,5 @@
 import { api } from "../../../api/axios";
 import type { OrderWithTracking, TrackingEvent } from "../../tracking/api/trackingApi";
-import type { PaginatedOrders } from "../../agent/api/agentApi";
 
 export interface AggregatedAdminData {
   stats: {
@@ -34,6 +33,16 @@ export const adminApi = {
   manualAssign: async (orderId: string, payload: { agentId: string; assignmentScore?: number; reason?: string }): Promise<any> => {
     const response = await api.post(`/assignments/manual/${orderId}`, payload);
     return response.data;
+  },
+
+  getAgents: async (): Promise<any[]> => {
+    const response = await api.get("/admin/agents");
+    return response.data.data;
+  },
+
+  updateAgentStatus: async (id: string, status: string): Promise<any> => {
+    const response = await api.patch(`/admin/agents/${id}/status`, { status });
+    return response.data.data;
   },
 
   // Zones

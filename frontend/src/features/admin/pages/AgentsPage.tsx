@@ -4,7 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { Loader2 } from "lucide-react";
 import { Badge } from "../../../components/ui/badge";
 import { Select } from "../../../components/ui/select";
-import { useToast } from "../../../hooks/useToast";
+import { useToast } from "../../../contexts/ToastContext";
 
 export function AgentsPage() {
   const queryClient = useQueryClient();
