@@ -1,15 +1,15 @@
 import { PrismaClient, UserRole, OrderType, PaymentType, RateType, OrderStatus, AssignmentStatus } from '@prisma/client';
-import { fakerEN_IN as faker } from '@faker-js/faker';
-import * as bcrypt from 'bcryptjs';
+import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log('🌱 Starting database seed...');
 
-  // Clean up existing data (Optional, based on requirement, but good practice for seed)
+  // Clean up existing data
   await prisma.notification.deleteMany();
   await prisma.trackingEvent.deleteMany();
+  await prisma.statusOverrideLog.deleteMany();
   await prisma.assignment.deleteMany();
   await prisma.reschedule.deleteMany();
   await prisma.order.deleteMany();
@@ -25,7 +25,7 @@ async function main() {
   const admin = await prisma.user.create({
     data: {
       email: 'admin@logistics.in',
-      phone: faker.phone.number('+91##########'),
+      phone: '+919999999999',
       password: passwordHash,
       name: 'System Admin',
       role: UserRole.ADMIN,
@@ -33,200 +33,122 @@ async function main() {
   });
   console.log('✅ Created 1 Admin');
 
-  // 2. Create 10 Delivery Agents
+  // 2. Create Delivery Agents
   const agents = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 5; i++) {
     const agent = await prisma.user.create({
       data: {
         email: `agent${i + 1}@logistics.in`,
-        phone: faker.phone.number('+91##########'),
+        phone: `+91888888888${i}`,
         password: passwordHash,
-        name: faker.person.fullName(),
+        name: `Agent ${i + 1}`,
         role: UserRole.AGENT,
         agentStatus: {
           create: {
             availability: 'ONLINE',
-            capacity: faker.number.int({ min: 5, max: 20 }),
-            latitude: faker.location.latitude({ min: 18.8, max: 19.3 }), // Roughly Mumbai coords
-            longitude: faker.location.longitude({ min: 72.7, max: 73.1 }),
+            capacity: 10,
+            latitude: 19.0760 + (i * 0.01), // Around Mumbai
+            longitude: 72.8777 + (i * 0.01),
           },
         },
       },
     });
     agents.push(agent);
   }
-  console.log('✅ Created 10 Delivery Agents');
+  console.log('✅ Created 5 Delivery Agents');
 
-  // 3. Create 30 Customers
+  // 3. Create Customers
   const customers = [];
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 5; i++) {
     const customer = await prisma.user.create({
       data: {
-        email: faker.internet.email(),
-        phone: faker.phone.number('+91##########'),
+        email: `customer${i + 1}@logistics.in`,
+        phone: `+91777777777${i}`,
         password: passwordHash,
-        name: faker.person.fullName(),
+        name: `Customer ${i + 1}`,
         role: UserRole.CUSTOMER,
       },
     });
     customers.push(customer);
   }
-  console.log('✅ Created 30 Customers');
+  console.log('✅ Created 5 Customers');
 
-  // 4. Create 6 Zones
+  // 4. Create Zones
+  const zonesData = [
+    { name: 'Mumbai North', code: 'Z-MUM-N' },
+    { name: 'Mumbai South', code: 'Z-MUM-S' },
+    { name: 'Pune City', code: 'Z-PUN-C' },
+  ];
   const zones = [];
-  const zoneNames = ['Mumbai North', 'Mumbai South', 'Navi Mumbai', 'Thane', 'Pune City', 'Pune PCMC'];
-  for (let i = 0; i < 6; i++) {
-    const zone = await prisma.zone.create({
-      data: {
-        name: zoneNames[i],
-        code: `ZN${i + 1}`,
-      },
-    });
+  for (const z of zonesData) {
+    const zone = await prisma.zone.create({ data: z });
     zones.push(zone);
   }
-  console.log('✅ Created 6 Zones');
+  console.log('✅ Created Zones');
 
-  // 5. Create 24 Areas (4 per Zone)
+  // 5. Create Areas
+  // Indian pincodes: 6 digits
+  const areasData = [
+    { name: 'Andheri', code: 'A-AND', pincode: '400053', zoneId: zones[0].id, latitude: 19.1136, longitude: 72.8697 },
+    { name: 'Borivali', code: 'A-BOR', pincode: '400092', zoneId: zones[0].id, latitude: 19.2307, longitude: 72.8567 },
+    { name: 'Colaba', code: 'A-COL', pincode: '400005', zoneId: zones[1].id, latitude: 18.9067, longitude: 72.8147 },
+    { name: 'Dadar', code: 'A-DAD', pincode: '400014', zoneId: zones[1].id, latitude: 19.0178, longitude: 72.8478 },
+    { name: 'Shivajinagar', code: 'A-SHV', pincode: '411005', zoneId: zones[2].id, latitude: 18.5314, longitude: 73.8446 },
+    { name: 'Kothrud', code: 'A-KOT', pincode: '411038', zoneId: zones[2].id, latitude: 18.5074, longitude: 73.8077 },
+  ];
   const areas = [];
-  let areaCounter = 1;
-  for (const zone of zones) {
-    for (let i = 0; i < 4; i++) {
-      const area = await prisma.area.create({
-        data: {
-          name: `${faker.location.city()} Area ${i + 1}`,
-          code: `AR${areaCounter++}`,
-          pincode: faker.location.zipCode('######'),
-          zoneId: zone.id,
-        },
-      });
-      areas.push(area);
-    }
+  for (const a of areasData) {
+    const area = await prisma.area.create({ data: a });
+    areas.push(area);
   }
-  console.log('✅ Created 24 Areas');
+  console.log('✅ Created Areas');
 
-  // 6. Create 25 Rate Cards
-  const rateCards = [];
-  const rateTypes = [RateType.BASE, RateType.PER_KG, RateType.PER_KM, RateType.FLAT];
-  const orderTypes = [OrderType.STANDARD, OrderType.EXPRESS, OrderType.SAME_DAY, OrderType.SCHEDULED];
-  
-  for (let i = 0; i < 25; i++) {
-    const rateType = faker.helpers.arrayElement(rateTypes);
-    const orderType = faker.helpers.arrayElement(orderTypes);
-    
-    const rateCard = await prisma.rateCard.create({
-      data: {
-        name: `${orderType} - ${rateType} Rate`,
-        rateType: rateType,
-        orderType: orderType,
-        basePrice: faker.number.int({ min: 50, max: 200 }),
-        perUnitPrice: faker.number.int({ min: 10, max: 50 }),
-        minWeight: 0,
-        maxWeight: faker.number.int({ min: 10, max: 100 }),
-        codSurcharge: faker.number.int({ min: 20, max: 100 }),
-        isActive: true,
-      },
-    });
-    rateCards.push(rateCard);
+  // 6. Create Rate Cards
+  // INTRA_ZONE | B2C       | ₹35.00     | ₹10.00        | ₹25.00
+  // INTER_ZONE | B2C       | ₹60.00     | ₹15.00        | ₹30.00
+  // INTRA_ZONE | B2B       | ₹40.00     | ₹8.00         | ₹20.00
+  // INTER_ZONE | B2B       | ₹70.00     | ₹12.00        | ₹25.00
+  const rateCardsData = [
+    { name: 'Intra-Zone B2C Base', rateType: RateType.INTRA_ZONE, orderType: OrderType.B2C, basePrice: 35.00, perUnitPrice: 10.00, codSurcharge: 25.00, isActive: true },
+    { name: 'Inter-Zone B2C Base', rateType: RateType.INTER_ZONE, orderType: OrderType.B2C, basePrice: 60.00, perUnitPrice: 15.00, codSurcharge: 30.00, isActive: true },
+    { name: 'Intra-Zone B2B Base', rateType: RateType.INTRA_ZONE, orderType: OrderType.B2B, basePrice: 40.00, perUnitPrice: 8.00, codSurcharge: 20.00, isActive: true },
+    { name: 'Inter-Zone B2B Base', rateType: RateType.INTER_ZONE, orderType: OrderType.B2B, basePrice: 70.00, perUnitPrice: 12.00, codSurcharge: 25.00, isActive: true },
+  ];
+  for (const rc of rateCardsData) {
+    await prisma.rateCard.create({ data: rc });
   }
-  console.log('✅ Created 25 Rate Cards');
+  console.log('✅ Created Rate Cards');
 
-  // 7. Create 50 Orders with Assignments, Tracking, and Notifications
-  for (let i = 0; i < 50; i++) {
-    const customer = faker.helpers.arrayElement(customers);
-    const pickupArea = faker.helpers.arrayElement(areas);
-    const dropArea = faker.helpers.arrayElement(areas);
-    const agent = faker.helpers.arrayElement(agents);
-    const status = faker.helpers.arrayElement([
-      OrderStatus.PENDING,
-      OrderStatus.ASSIGNED,
-      OrderStatus.PICKED_UP,
-      OrderStatus.IN_TRANSIT,
-      OrderStatus.OUT_FOR_DELIVERY,
-      OrderStatus.DELIVERED,
-      OrderStatus.FAILED
-    ]);
+  // 7. Create Orders
+  const order = await prisma.order.create({
+    data: {
+      orderNumber: `ORD20261011001`,
+      customerId: customers[0].id,
+      pickupAreaId: areas[0].id,
+      dropAreaId: areas[1].id,
+      pickupAddress: '123 Andheri East',
+      pickupContact: '+919999999999',
+      dropAddress: '456 Borivali West',
+      dropContact: '+918888888888',
+      actualWeight: 4,
+      billableWeight: 4.8,
+      orderType: OrderType.B2C,
+      paymentType: PaymentType.COD,
+      calculatedPrice: 108.00,
+      status: OrderStatus.PENDING,
+      description: 'Test Order 1',
+    },
+  });
 
-    const order = await prisma.order.create({
-      data: {
-        orderNumber: `ORD${faker.string.alphanumeric(8).toUpperCase()}`,
-        customerId: customer.id,
-        pickupAreaId: pickupArea.id,
-        dropAreaId: dropArea.id,
-        pickupAddress: faker.location.streetAddress(),
-        pickupContact: faker.phone.number('+91##########'),
-        dropAddress: faker.location.streetAddress(),
-        dropContact: faker.phone.number('+91##########'),
-        actualWeight: faker.number.float({ min: 1, max: 25, fractionDigits: 2 }),
-        billableWeight: faker.number.float({ min: 1, max: 25, fractionDigits: 2 }),
-        orderType: faker.helpers.arrayElement(orderTypes),
-        paymentType: faker.helpers.arrayElement([PaymentType.PREPAID, PaymentType.COD]),
-        calculatedPrice: faker.number.int({ min: 100, max: 1500 }),
-        status: status,
-        description: faker.commerce.productDescription(),
-      },
-    });
-
-    // Create Initial Tracking Event (Order Created)
-    await prisma.trackingEvent.create({
-      data: {
-        orderId: order.id,
-        status: OrderStatus.PENDING,
-        description: 'Order placed successfully',
-      }
-    });
-
-    // If order has progressed past PENDING, create Assignment
-    if (status !== OrderStatus.PENDING) {
-      const assignmentStatus = status === OrderStatus.DELIVERED ? AssignmentStatus.COMPLETED 
-        : status === OrderStatus.FAILED ? AssignmentStatus.CANCELLED 
-        : AssignmentStatus.ACCEPTED;
-
-      await prisma.assignment.create({
-        data: {
-          orderId: order.id,
-          agentId: agent.id,
-          assignedById: admin.id,
-          status: assignmentStatus,
-          assignmentScore: faker.number.float({ min: 70, max: 99, fractionDigits: 2 }),
-          assignmentReason: 'System Auto Assignment',
-        }
-      });
-
-      // Add Assigned Tracking Event
-      await prisma.trackingEvent.create({
-        data: {
-          orderId: order.id,
-          status: OrderStatus.ASSIGNED,
-          description: `Assigned to Agent: ${agent.name}`,
-        }
-      });
+  await prisma.trackingEvent.create({
+    data: {
+      orderId: order.id,
+      status: OrderStatus.PENDING,
+      description: 'Order placed successfully',
     }
+  });
 
-    // Add Final Tracking Event based on current status
-    if (status !== OrderStatus.PENDING && status !== OrderStatus.ASSIGNED) {
-      await prisma.trackingEvent.create({
-        data: {
-          orderId: order.id,
-          status: status,
-          description: `Order is currently ${status.replace('_', ' ')}`,
-        }
-      });
-    }
-
-    // Create Notification
-    await prisma.notification.create({
-      data: {
-        userId: customer.id,
-        channel: 'EMAIL',
-        status: 'SENT',
-        title: `Order Update: ${order.orderNumber}`,
-        body: `Your order is currently ${status.replace('_', ' ')}.`,
-      }
-    });
-  }
-  console.log('✅ Created 50 Orders with Assignments, Tracking Events & Notifications');
-
+  console.log('✅ Created Test Order');
   console.log('🎉 Seed script finished successfully!');
 }
 

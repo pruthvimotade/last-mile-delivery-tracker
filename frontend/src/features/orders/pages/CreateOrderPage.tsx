@@ -12,11 +12,17 @@ import { PackageDetailsCard } from "../components/PackageDetailsCard";
 import { PricingSummaryCard } from "../components/PricingSummaryCard";
 import { OrderConfirmationDialog } from "../components/OrderConfirmationDialog";
 import { Button } from "../../../components/ui/button";
+import { Label } from "../../../components/ui/label";
+import { Select } from "../../../components/ui/select";
 import { useToast } from "../../../contexts/ToastContext";
+import { useAuth } from "../../../contexts/AuthContext";
+import { useQuery } from "@tanstack/react-query";
+import { adminApi } from "../../admin/api/adminApi";
 
 export function CreateOrderPage() {
   const navigate = useNavigate();
   const { error } = useToast();
+  const { user } = useAuth();
   
   const [pricingSummary, setPricingSummary] = useState<CalculatePriceResponse["data"] | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -32,7 +38,13 @@ export function CreateOrderPage() {
     mode: "onChange"
   });
 
-  const { handleSubmit, getValues, formState: { isValid } } = methods;
+  const { handleSubmit, getValues, formState: { isValid }, register } = methods;
+
+  const { data: customersData, isLoading: isLoadingCustomers } = useQuery({
+    queryKey: ["admin-customers"],
+    queryFn: adminApi.getCustomers,
+    enabled: user?.role === "ADMIN"
+  });
 
   const calculateMutation = useMutation({
     mutationFn: orderApi.calculatePrice,
@@ -89,6 +101,7 @@ export function CreateOrderPage() {
       actualWeight: data.packageDetails.actualWeight,
       orderType: data.packageDetails.orderType,
       paymentType: data.packageDetails.paymentType,
+      customerId: data.customerId,
     });
   };
 
@@ -120,6 +133,20 @@ export function CreateOrderPage() {
           
           {/* Left Column: Form Sections */}
           <div className="lg:col-span-2 space-y-6">
+            {user?.role === "ADMIN" && (
+              <div className="bg-white rounded-xl shadow-sm border p-6 space-y-4">
+                <h2 className="text-xl font-semibold">Customer Selection (Admin Override)</h2>
+                <div className="space-y-2 max-w-md">
+                  <Label>Assign Order to Customer</Label>
+                  <Select {...register("customerId")} disabled={isLoadingCustomers}>
+                    <option value="">Select a customer (Optional)</option>
+                    {customersData?.map((c: any) => (
+                      <option key={c.id} value={c.id}>{c.name} ({c.email})</option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+            )}
             <PickupDetailsCard />
             <DropDetailsCard />
             <PackageDetailsCard />

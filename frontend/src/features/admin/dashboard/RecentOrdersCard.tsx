@@ -2,6 +2,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "../../../components/ui
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../../components/ui/table";
 import { Badge } from "../../../components/ui/badge";
 import type { OrderWithTracking } from "../../tracking/api/trackingApi";
+import { formatINR } from "../../../utils/currency";
 
 interface RecentOrdersCardProps {
   orders: OrderWithTracking[];
@@ -36,8 +37,9 @@ export function RecentOrdersCard({ orders }: RecentOrdersCardProps) {
                   <TableCell>
                     <Badge variant="outline">{order.status.replace(/_/g, " ")}</Badge>
                   </TableCell>
-                  <TableCell className="text-right font-medium">
-                    ${Number(order.calculatedPrice).toFixed(2)}
+                  <TableCell className="text-right">
+                    <p className="font-semibold">{formatINR(order.calculatedPrice || 0)}</p>
+                    <p className="text-xs text-muted-foreground">{new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
                   </TableCell>
                 </TableRow>
               ))}

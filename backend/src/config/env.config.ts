@@ -24,13 +24,25 @@ const envSchema = z.object({
   SMTP_PASS: z.string().min(1, "SMTP_PASS is required"),
   SMTP_FROM: z.string().email("SMTP_FROM must be a valid email address"),
 
-  /**
-   * Comma-separated list of allowed CORS origins.
-   * Example: "https://app.example.com,https://admin.example.com"
-   * Defaults to http://localhost:5173 in development only.
-   * Must be explicitly set in production.
-   */
-  CORS_ORIGIN: z.string().default("http://localhost:5173"),
+  /** Comma-separated list of allowed browser origins. */
+  CORS_ORIGIN: z.string().trim().optional(),
+
+  /** Maximum straight-line distance for auto-assignment candidates. */
+  AGENT_ASSIGNMENT_RADIUS_KM: z.coerce.number().positive().max(200).default(50),
+
+  /** Enables privileged account creation only for explicitly configured local demos. */
+  ALLOW_PRIVILEGED_SELF_REGISTRATION: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+}).superRefine((value, context) => {
+  if (value.NODE_ENV !== "development" && !value.CORS_ORIGIN) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["CORS_ORIGIN"],
+      message: "CORS_ORIGIN is required outside development",
+    });
+  }
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -41,5 +53,10 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = parsed.data;
+export const env = {
+  ...parsed.data,
+  // Local Vite is the only implicit browser origin. Deployed environments
+  // must opt in to every allowed frontend origin through CORS_ORIGIN.
+  CORS_ORIGIN: parsed.data.CORS_ORIGIN ?? "http://localhost:5173",
+};
 export type Env = typeof env;

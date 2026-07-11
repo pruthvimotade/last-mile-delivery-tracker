@@ -8,6 +8,7 @@ import {
 } from "../../../components/ui/card";
 import { Button } from "../../../components/ui/button";
 import { Loader2 } from "lucide-react";
+import { formatINR } from "../../../utils/currency";
 
 interface PricingSummaryCardProps {
   summary: CalculatePriceResponse["data"] | null;
@@ -38,7 +39,7 @@ export function PricingSummaryCard({
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Routing</span>
                 <span className="font-medium text-right">
-                  {summary.pickupZone} → {summary.dropZone}
+                  {summary.pickupZone.name} → {summary.dropZone.name}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -65,12 +66,12 @@ export function PricingSummaryCard({
             <div className="space-y-3 text-sm border-t pt-4">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Base Price</span>
-                <span>${summary.basePrice.toFixed(2)}</span>
+                <span>{formatINR(summary.basePrice)}</span>
               </div>
-              {summary.codSurcharge > 0 && (
+              {summary.codCharge > 0 && (
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">COD Surcharge</span>
-                  <span>${summary.codSurcharge.toFixed(2)}</span>
+                  <span>{formatINR(summary.codCharge)}</span>
                 </div>
               )}
             </div>
@@ -78,7 +79,7 @@ export function PricingSummaryCard({
             <div className="flex justify-between items-center border-t pt-4">
               <span className="font-semibold text-base">Total</span>
               <span className="font-bold text-2xl text-primary">
-                ${summary.finalPrice.toFixed(2)}
+                {formatINR(summary.finalPrice)}
               </span>
             </div>
           </>

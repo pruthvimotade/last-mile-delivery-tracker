@@ -2,8 +2,8 @@ export const authDocs = {
   paths: {
     "/auth/register": {
       post: {
-        summary: "Register a new customer",
-        description: "Creates a new user account with the CUSTOMER role.",
+        summary: "Register a customer account",
+        description: "Customer accounts are self-service; privileged roles require provisioning unless explicitly enabled for local development.",
         tags: ["Auth"],
         requestBody: {
           required: true,
@@ -14,8 +14,9 @@ export const authDocs = {
                 properties: {
                   email: { type: "string", format: "email" },
                   phone: { type: "string" },
-                  password: { type: "string", minLength: 6 },
+                  password: { type: "string", minLength: 12 },
                   name: { type: "string", minLength: 2 },
+                  role: { type: "string", enum: ["CUSTOMER", "ADMIN", "AGENT"] },
                 },
                 required: ["email", "password", "name"],
               },
@@ -63,8 +64,9 @@ export const authDocs = {
                 properties: {
                   email: { type: "string", format: "email" },
                   password: { type: "string" },
+                  role: { type: "string", enum: ["CUSTOMER", "ADMIN", "AGENT"] },
                 },
-                required: ["email", "password"],
+                required: ["email", "password", "role"],
               },
             },
           },

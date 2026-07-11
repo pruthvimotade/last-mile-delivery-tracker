@@ -1,5 +1,13 @@
 import { api } from "../../../api/axios";
 
+export interface Area {
+  id: string;
+  name: string;
+  code: string;
+  pincode: string;
+  zoneId: string;
+}
+
 export interface CalculatePricePayload {
   pickupAreaId: string;
   dropAreaId: string;
@@ -14,14 +22,14 @@ export interface CalculatePricePayload {
 export interface CalculatePriceResponse {
   success: boolean;
   data: {
-    pickupZone: string;
-    dropZone: string;
+    pickupZone: { id: string; name: string; code: string };
+    dropZone: { id: string; name: string; code: string };
     zoneType: string;
     actualWeight: number;
     volumetricWeight: number;
     billableWeight: number;
     basePrice: number;
-    codSurcharge: number;
+    codCharge: number;
     finalPrice: number;
   }
 }
@@ -33,6 +41,7 @@ export interface CreateOrderPayload extends CalculatePricePayload {
   dropContact: string;
   description?: string;
   specialInstructions?: string;
+  customerId?: string;
 }
 
 export interface CreateOrderResponse {
@@ -86,6 +95,11 @@ export const orderApi = {
 
   getOrders: async (params?: GetOrdersParams): Promise<GetOrdersResponse> => {
     const response = await api.get<GetOrdersResponse>("/orders", { params });
+    return response.data;
+  },
+
+  getAreas: async (zoneId?: string): Promise<{ success: boolean; data: Area[] }> => {
+    const response = await api.get<{ success: boolean; data: Area[] }>("/admin/areas", { params: { zoneId } });
     return response.data;
   }
 };

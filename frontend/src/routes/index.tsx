@@ -19,8 +19,13 @@ const TrackingPage = lazy(() => import("../features/tracking/pages/TrackingPage"
 
 const AgentDashboardPage = lazy(() => import("../features/agent/pages/AgentDashboardPage").then(m => ({ default: m.AgentDashboardPage })));
 const AdminDashboardPage = lazy(() => import("../features/admin/pages/AdminDashboardPage").then(m => ({ default: m.AdminDashboardPage })));
-const DispatcherDashboardPage = lazy(() => import("../features/dispatcher/pages/DispatcherDashboardPage").then(m => ({ default: m.DispatcherDashboardPage })));
-const WarehouseDashboardPage = lazy(() => import("../features/warehouse/pages/WarehouseDashboardPage").then(m => ({ default: m.WarehouseDashboardPage })));
+const ZonesPage = lazy(() => import("../features/admin/pages/ZonesPage").then(m => ({ default: m.ZonesPage })));
+const AreasPage = lazy(() => import("../features/admin/pages/AreasPage").then(m => ({ default: m.AreasPage })));
+const RateCardsPage = lazy(() => import("../features/admin/pages/RateCardsPage").then(m => ({ default: m.RateCardsPage })));
+const AgentsPage = lazy(() => import("../features/admin/pages/AgentsPage").then(m => ({ default: m.AgentsPage })));
+const UsersPage = lazy(() => import("../features/admin/pages/UsersPage").then(m => ({ default: m.UsersPage })));
+const SettingsPage = lazy(() => import("../features/admin/pages/SettingsPage").then(m => ({ default: m.SettingsPage })));
+const AdminOrdersPage = lazy(() => import("../features/admin/pages/AdminOrdersPage").then(m => ({ default: m.AdminOrdersPage })));
 
 // A helper wrapper to simplify suspense boundary
 const Lazy = ({ children }: { children: React.ReactNode }) => (
@@ -132,34 +137,6 @@ export const router = createBrowserRouter([
                   },
                 ],
               },
-              // Dispatcher Routes
-              {
-                element: <RoleProtectedRoute allowedRoles={["DISPATCHER"]} />,
-                children: [
-                  {
-                    path: "dispatcher",
-                    element: (
-                      <Lazy>
-                        <DispatcherDashboardPage />
-                      </Lazy>
-                    ),
-                  },
-                ],
-              },
-              // Warehouse Routes
-              {
-                element: <RoleProtectedRoute allowedRoles={["WAREHOUSE"]} />,
-                children: [
-                  {
-                    path: "warehouse",
-                    element: (
-                      <Lazy>
-                        <WarehouseDashboardPage />
-                      </Lazy>
-                    ),
-                  },
-                ],
-              },
               // Admin Routes
               {
                 element: <RoleProtectedRoute allowedRoles={["ADMIN"]} />,
@@ -173,12 +150,52 @@ export const router = createBrowserRouter([
                     ),
                   },
                   {
-                    path: "agents",
-                    element: <div className="p-4">Agent Management</div>,
+                    path: "admin/orders",
+                    element: (
+                      <Lazy>
+                        <AdminOrdersPage />
+                      </Lazy>
+                    ),
+                  },
+                  {
+                    path: "admin/zones",
+                    element: (
+                      <Lazy>
+                        <ZonesPage />
+                      </Lazy>
+                    ),
+                  },
+                  {
+                    path: "admin/areas",
+                    element: (
+                      <Lazy>
+                        <AreasPage />
+                      </Lazy>
+                    ),
+                  },
+                  {
+                    path: "admin/rate-cards",
+                    element: (
+                      <Lazy>
+                        <RateCardsPage />
+                      </Lazy>
+                    ),
+                  },
+                  {
+                    path: "users",
+                    element: (
+                      <Lazy>
+                        <UsersPage />
+                      </Lazy>
+                    ),
                   },
                   {
                     path: "settings",
-                    element: <div className="p-4">System Settings</div>,
+                    element: (
+                      <Lazy>
+                        <SettingsPage />
+                      </Lazy>
+                    ),
                   },
                 ],
               },

@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma";
 import type { OrderType, RateType } from "@prisma/client";
+import type { Decimal } from "@prisma/client/runtime/library";
 import type { AreaWithZone, RateCardMatch } from "./pricing.types";
 
 // ─── Select sets ────────────────────────────────────────────────────────────
@@ -53,7 +54,7 @@ export const pricingRepository = {
   async findMatchingRateCard(
     rateType: RateType,
     orderType: OrderType,
-    billableWeight: number,
+    billableWeight: Decimal,
   ): Promise<RateCardMatch | null> {
     // First try a weight-ranged card
     const weightRanged = await prisma.rateCard.findFirst({
@@ -84,4 +85,3 @@ export const pricingRepository = {
     });
   },
 };
-

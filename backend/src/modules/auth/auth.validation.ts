@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+export const portalRoleSchema = z.enum(["CUSTOMER", "ADMIN", "AGENT"]);
+export type PortalRole = z.infer<typeof portalRoleSchema>;
+
+const indianPhoneSchema = z
+  .string()
+  .trim()
+  .regex(/^(?:\+91)?[6-9]\d{9}$/, "Invalid Indian mobile number")
+  .transform((value) => (value.startsWith("+91") ? value : `+91${value}`));
+
 // ─── Register ───────────────────────────────────────────────────────────────
 
 export const registerSchema = z.object({
@@ -10,19 +19,15 @@ export const registerSchema = z.object({
     .toLowerCase(),
   password: z
     .string({ required_error: "Password is required" })
-    .min(8, "Password must be at least 8 characters")
+    .min(12, "Password must be at least 12 characters")
     .max(128, "Password must be at most 128 characters"),
   name: z
     .string({ required_error: "Name is required" })
     .trim()
-    .min(1, "Name must not be empty")
+    .min(2, "Name must be at least 2 characters")
     .max(100, "Name must be at most 100 characters"),
-  phone: z
-    .string()
-    .trim()
-    .min(10, "Phone must be at least 10 characters")
-    .max(15, "Phone must be at most 15 characters")
-    .optional(),
+  phone: indianPhoneSchema.optional(),
+  role: portalRoleSchema.default("CUSTOMER"),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
@@ -38,6 +43,7 @@ export const loginSchema = z.object({
   password: z
     .string({ required_error: "Password is required" })
     .min(1, "Password is required"),
+  role: portalRoleSchema,
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

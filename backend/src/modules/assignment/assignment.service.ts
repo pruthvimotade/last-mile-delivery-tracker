@@ -1,4 +1,5 @@
 import { logger } from "../../config/logger.config";
+import { env } from "../../config/env.config";
 import { ApiError } from "../../utils/ApiError";
 import { notificationService } from "../notification";
 import { assignmentRepository } from "./assignment.repository";
@@ -128,18 +129,20 @@ export const assignmentService = {
     const pickupZone = order.pickupArea.zone;
 
     // ── 2. Resolve pickup coordinates (from area centroid) ────────────────
-    // Use the order's actual pickup area lat/lng. Fall back to (0,0) only if
-    // the area has no centroid set (agents will receive distance score 0 and
-    // be ranked purely on availability, capacity, and idle time).
-    const pickupLat = order.pickupArea.latitude !== null
-      ? Number(order.pickupArea.latitude)
-      : 0;
-    const pickupLng = order.pickupArea.longitude !== null
-      ? Number(order.pickupArea.longitude)
-      : 0;
+    // An auto-assignment must have a real pickup point; using a placeholder
+    // coordinate would silently produce misleading distance scores.
+    if (order.pickupArea.latitude === null || order.pickupArea.longitude === null) {
+      throw ApiError.badRequest("Pickup area is missing coordinates for auto-assignment");
+    }
+    const pickupLat = Number(order.pickupArea.latitude);
+    const pickupLng = Number(order.pickupArea.longitude);
 
-    // ── 3. Fetch zone-scoped available agents ────────────────────────
-    const allAgents = await assignmentRepository.findAvailableAgents(pickupZone.id);
+    // ── 3. Fetch nearby available agents ──────────────────────────────
+    const allAgents = await assignmentRepository.findAvailableAgents({
+      pickupLatitude: pickupLat,
+      pickupLongitude: pickupLng,
+      radiusKm: env.AGENT_ASSIGNMENT_RADIUS_KM,
+    });
 
     if (allAgents.length === 0) {
       throw ApiError.badRequest("No available agents found");
@@ -147,7 +150,7 @@ export const assignmentService = {
 
     // ── 4. Filter agents with remaining capacity ───────────────────────
     const eligibleAgents = allAgents.filter(
-      (a) => a.capacity > a.activeOrders,
+      (a) => a.availability === "ONLINE" && a.capacity > a.activeOrders,
     );
 
     if (eligibleAgents.length === 0) {
@@ -244,7 +247,7 @@ export const assignmentService = {
       "Manual assignment: agent assigned",
     );
 
-    // ── 3. Create assignment (transactional) ────────────────────────────
+  // ── 3. Create assignment (transactional) ────────────────────────────
     const assignment = await assignmentRepository.createAssignment({
       orderId,
       agentId,
@@ -252,6 +255,76 @@ export const assignmentService = {
       score: null,
       reason: `Manually assigned by admin ${assignedById}`,
     });
+
+    void notificationService.sendAgentAssigned(orderId);
+
+    return assignment;
+  },
+
+  /**
+   * REASSIGN AGENT
+   */
+  async reassign(
+    orderId: string,
+    input: { agentId?: string; reason: string },
+    callerId: string,
+  ): Promise<AssignmentResult> {
+    const order = await assignmentRepository.findOrderForAssignment(orderId);
+    if (!order) {
+      throw ApiError.notFound("Order not found");
+    }
+
+    let targetAgentId = input.agentId;
+    let assignmentScore: number | null = null;
+    let finalReason = input.reason;
+
+    if (!targetAgentId) {
+      if (!order.pickupArea.latitude || !order.pickupArea.longitude) {
+        throw ApiError.badRequest("Pickup area is missing coordinates for auto-reassignment");
+      }
+
+      const pickupLat = Number(order.pickupArea.latitude);
+      const pickupLng = Number(order.pickupArea.longitude);
+
+      const availableAgents = await assignmentRepository.findAvailableAgents({
+        pickupLatitude: pickupLat,
+        pickupLongitude: pickupLng,
+        radiusKm: env.AGENT_ASSIGNMENT_RADIUS_KM,
+      });
+
+      // Filter out agents with full capacity
+      const eligibleAgents = availableAgents.filter(
+        (a) => a.availability === "ONLINE" && a.capacity > a.activeOrders,
+      );
+
+      if (eligibleAgents.length === 0) {
+        throw ApiError.badRequest("No agents available for auto-reassignment in this area");
+      }
+
+      const scoredAgents = eligibleAgents.map((agent) =>
+        scoreAgent(agent, pickupLat, pickupLng),
+      );
+
+      scoredAgents.sort((a, b) => b.totalScore - a.totalScore);
+      const best = scoredAgents[0];
+
+      targetAgentId = best.agent.userId;
+      assignmentScore = best.totalScore;
+      finalReason = `Auto-reassigned. Reason: ${input.reason}. Score: ${best.totalScore}`;
+    }
+
+    const assignment = await assignmentRepository.createReassignment({
+      orderId,
+      newAgentId: targetAgentId,
+      assignedById: callerId,
+      score: assignmentScore,
+      reason: finalReason,
+    });
+
+    logger.info(
+      { orderId, newAgentId: targetAgentId, callerId },
+      "Order reassigned",
+    );
 
     void notificationService.sendAgentAssigned(orderId);
 

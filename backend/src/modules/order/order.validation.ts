@@ -76,6 +76,7 @@ export const createOrderSchema = z.object({
   }),
   description: z.string().trim().max(500).optional(),
   specialInstructions: z.string().trim().max(500).optional(),
+  customerId: z.string().uuid().optional(), // For ADMIN override
 });
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
@@ -110,6 +111,12 @@ export const listOrdersQuerySchema = z.object({
     ])
     .optional(),
   customerId: z.string().uuid().optional(),
+  zoneId: z.string().uuid().optional(),
+  agentId: z.string().uuid().optional(),
+  orderType: z.enum(["B2B", "B2C"]).optional(),
+  paymentType: z.enum(["PREPAID", "COD"]).optional(),
+  dateFrom: z.string().datetime().optional(),
+  dateTo: z.string().datetime().optional(),
 });
 
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;

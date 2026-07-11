@@ -3,12 +3,17 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate, useLocation } from "react-router-dom";
-import { loginSchema, type LoginFormData } from "../schemas/authSchemas";
+import {
+  dashboardPathByRole,
+  loginSchema,
+  type LoginFormData,
+} from "../schemas/authSchemas";
 import { authApi } from "../api/authApi";
 import { useAuth } from "../../../contexts/AuthContext";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
+import { Select } from "../../../components/ui/select";
 import { Loader2 } from "lucide-react";
 import { AxiosError } from "axios";
 
@@ -26,6 +31,7 @@ export function LoginForm() {
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
+    defaultValues: { role: "CUSTOMER" },
   });
 
   const mutation = useMutation({
@@ -38,26 +44,7 @@ export function LoginForm() {
         return;
       }
       
-      // Default redirects by role
-      switch (data.data.user.role) {
-        case "ADMIN":
-          navigate("/admin", { replace: true });
-          break;
-        case "AGENT":
-          navigate("/agent", { replace: true });
-          break;
-        case "DISPATCHER":
-          navigate("/dispatcher", { replace: true });
-          break;
-        case "WAREHOUSE":
-          navigate("/warehouse", { replace: true });
-          break;
-        case "CUSTOMER":
-          navigate("/dashboard", { replace: true });
-          break;
-        default:
-          navigate("/dashboard", { replace: true });
-      }
+      navigate(dashboardPathByRole[data.data.user.role], { replace: true });
     },
     onError: (error: AxiosError<{ message?: string }>) => {
       setErrorMsg(
@@ -80,11 +67,26 @@ export function LoginForm() {
       )}
       
       <div className="space-y-2">
-        <Label htmlFor="email">Email</Label>
+        <Label htmlFor="role">Account Type</Label>
+        <Select id="role" {...register("role")} disabled={mutation.isPending}>
+          <option value="CUSTOMER">Customer</option>
+          <option value="ADMIN">Admin</option>
+          <option value="AGENT">Delivery Agent</option>
+        </Select>
+        {errors.role && (
+          <p className="text-sm text-destructive">{errors.role.message}</p>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="email">Email Address</Label>
         <Input
           id="email"
           type="email"
           placeholder="m@example.com"
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
           {...register("email")}
         />
         {errors.email && (
@@ -97,6 +99,7 @@ export function LoginForm() {
         <Input
           id="password"
           type="password"
+          autoComplete="current-password"
           {...register("password")}
         />
         {errors.password && (

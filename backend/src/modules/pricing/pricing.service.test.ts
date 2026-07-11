@@ -160,7 +160,7 @@ describe("pricingService.calculate", () => {
       expect(pricingRepository.findMatchingRateCard).toHaveBeenCalledWith(
         "INTRA_ZONE",
         "B2C",
-        expect.any(Number),
+        expect.any(Decimal),
       );
     });
   });
@@ -189,7 +189,7 @@ describe("pricingService.calculate", () => {
       expect(pricingRepository.findMatchingRateCard).toHaveBeenCalledWith(
         "INTER_ZONE",
         "B2C",
-        expect.any(Number),
+        expect.any(Decimal),
       );
     });
   });
@@ -265,7 +265,7 @@ describe("pricingService.calculate", () => {
       expect(pricingRepository.findMatchingRateCard).toHaveBeenCalledWith(
         expect.any(String),
         expect.any(String),
-        50,
+        expect.any(Decimal),
       );
     });
 

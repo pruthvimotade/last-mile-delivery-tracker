@@ -60,7 +60,7 @@ export const orderService = {
    */
   async create(input: CreateOrderInput, customerId: string) {
     // ── 1. Server-side pricing ──────────────────────────────────────────
-    const pricing = await pricingService.calculate({
+    const pricing = await pricingService.calculateForOrder({
       pickupAreaId: input.pickupAreaId,
       dropAreaId: input.dropAreaId,
       length: input.length,
@@ -97,7 +97,7 @@ export const orderService = {
     });
 
     logger.info(
-      { orderId: order.id, orderNumber, customerId, price: pricing.finalPrice },
+      { orderId: order.id, orderNumber, customerId, price: pricing.finalPrice.toString() },
       "Order created",
     );
 
@@ -151,8 +151,9 @@ export const orderService = {
     } else if (caller.role === "AGENT") {
       agentId = caller.id;
     } else {
-      // ADMIN — allow optional customerId filter from query params
+      // ADMIN — allow optional filters from query params
       customerId = query.customerId;
+      agentId = query.agentId;
     }
 
     const { orders, total } = await orderRepository.findMany({
@@ -161,6 +162,7 @@ export const orderService = {
       status: query.status,
       customerId,
       agentId,
+      zoneId: query.zoneId,
     });
 
     return {
@@ -180,15 +182,18 @@ export const orderService = {
    * 4. Trigger auto-assignment
    * 5. Send notification
    */
-  async rescheduleOrder(orderId: string, requestedDate: string, customerId: string) {
+  async rescheduleOrder(orderId: string, requestedDate: string, caller: OrderCaller) {
     const order = await orderRepository.findById(orderId);
     
     if (!order) {
       throw ApiError.notFound("Order not found");
     }
 
-    if (order.customerId !== customerId) {
+    if (caller.role === "CUSTOMER" && order.customerId !== caller.id) {
       throw ApiError.forbidden("You do not have permission to reschedule this order");
+    }
+    if (caller.role === "AGENT") {
+      throw ApiError.forbidden("Agents cannot reschedule orders");
     }
 
     if (order.status !== "FAILED") {

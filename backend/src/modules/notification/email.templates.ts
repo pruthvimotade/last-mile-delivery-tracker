@@ -1,4 +1,5 @@
 import type { OrderNotificationContext } from "./notification.types";
+import { formatINR } from "../../utils/currency";
 
 export const emailTemplates = {
   /**
@@ -91,6 +92,7 @@ export const emailTemplates = {
             <div class="details-box">
               <p><strong>Order Number:</strong> ${context.orderNumber}</p>
               <p><strong>Current Status:</strong> <span class="status-badge">${context.status.replace(/_/g, " ")}</span></p>
+              ${context.price ? `<p><strong>Order Total:</strong> ${formatINR(context.price)}</p>` : ""}
               <p><strong>Update Time:</strong> ${context.timestamp.toLocaleString()}</p>
             </div>
 

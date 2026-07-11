@@ -19,4 +19,5 @@ export interface OrderNotificationContext {
   status: OrderStatus;
   timestamp: Date;
   trackingLink: string;
+  price?: any;
 }

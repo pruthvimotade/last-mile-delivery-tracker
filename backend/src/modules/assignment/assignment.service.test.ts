@@ -139,16 +139,16 @@ describe("assignmentService.autoAssign — scoring engine", () => {
   });
 
   describe("Offline agents excluded", () => {
-    it("skips OFFLINE agents entirely — only ONLINE agents are candidates", async () => {
+    it("skips OFFLINE agents entirely", async () => {
       /**
        * Agent A is OFFLINE but very close.
        * Agent B is ONLINE but far.
        * Agent B must win since Agent A is offline.
        */
+      const agentA = makeAgent("agent-a", 18.95, 72.83, { availability: "OFFLINE" });
       const agentB = makeAgent("agent-b", 19.50, 73.20, { availability: "ONLINE" });
 
-      // findAvailableAgents only returns ONLINE agents (this is the DB filter)
-      vi.mocked(assignmentRepository.findAvailableAgents).mockResolvedValueOnce([agentB]);
+      vi.mocked(assignmentRepository.findAvailableAgents).mockResolvedValueOnce([agentA, agentB]);
       mockCreateAssignment("agent-b");
 
       await assignmentService.autoAssign("order-1", "admin-1");

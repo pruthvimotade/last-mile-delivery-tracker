@@ -1,6 +1,7 @@
 import { logger } from "../../config/logger.config";
 import { prisma } from "../../lib/prisma";
 import { notificationProvider } from "./notification.provider";
+import { smsProvider } from "./sms.provider";
 import { notificationRepository } from "./notification.repository";
 import { emailTemplates } from "./email.templates";
 
@@ -35,16 +36,23 @@ async function processNotification(orderId: string, subjectPrefix: string) {
       status: order.status,
       timestamp: new Date(),
       trackingLink,
+      price: order.calculatedPrice,
     });
 
     // 3. Attempt to send
     let sendStatus: "SENT" | "FAILED" = "SENT";
     try {
-      await notificationProvider.sendEmail({
-        to: order.customer.email,
-        subject,
-        html,
-      });
+      await Promise.all([
+        notificationProvider.sendEmail({
+          to: order.customer.email,
+          subject,
+          html,
+        }),
+        smsProvider.sendSMS({
+          to: order.customer.phone || "",
+          body: `Update for Order #${order.orderNumber}: ${order.status.replace(/_/g, " ")}. Track here: ${trackingLink}`,
+        })
+      ]);
     } catch (err) {
       sendStatus = "FAILED";
     }

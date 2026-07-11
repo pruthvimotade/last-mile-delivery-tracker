@@ -36,9 +36,32 @@ export async function manualAssign(req: Request, res: Response): Promise<void> {
     assignedById,
   );
 
-  res.status(201).json({
+  res.status(200).json({
     success: true,
     message: "Order manually assigned successfully",
+    data: assignment,
+  });
+}
+
+/**
+ * POST /api/v1/assignments/reassign/:orderId
+ *
+ * Reassign an order to a new agent or auto-assign if no agentId provided.
+ */
+export async function reassign(req: Request, res: Response): Promise<void> {
+  const { orderId } = req.params as unknown as OrderIdParam;
+  const { agentId, reason } = req.body;
+  const caller = req.user!;
+
+  const assignment = await assignmentService.reassign(
+    orderId,
+    { agentId, reason },
+    caller.id,
+  );
+
+  res.status(200).json({
+    success: true,
+    message: "Order reassigned successfully",
     data: assignment,
   });
 }

@@ -17,7 +17,7 @@ export function RegisterPage() {
             Create an account
           </CardTitle>
           <CardDescription className="text-center">
-            Enter your details to create your customer account
+            Create a customer account or select the staff account type issued to you
           </CardDescription>
         </CardHeader>
         <CardContent>

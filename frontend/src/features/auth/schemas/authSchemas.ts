@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+export const portalRoleSchema = z.enum(["CUSTOMER", "ADMIN", "AGENT"]);
+export type PortalRole = z.infer<typeof portalRoleSchema>;
+
+export const dashboardPathByRole: Record<PortalRole, string> = {
+  CUSTOMER: "/dashboard",
+  ADMIN: "/admin",
+  AGENT: "/agent",
+};
+
 export const loginSchema = z.object({
   email: z
     .string()
@@ -10,6 +19,7 @@ export const loginSchema = z.object({
   password: z
     .string()
     .min(1, "Password is required"),
+  role: portalRoleSchema,
 });
 
 export type LoginFormData = z.infer<typeof loginSchema>;
@@ -23,20 +33,24 @@ export const registerSchema = z.object({
     .toLowerCase(),
   password: z
     .string()
-    .min(8, "Password must be at least 8 characters")
+    .min(12, "Password must be at least 12 characters")
     .max(128, "Password must be at most 128 characters"),
+  confirmPassword: z.string().min(1, "Please confirm your password"),
   name: z
     .string()
-    .min(1, "Name is required")
+    .min(2, "Name must be at least 2 characters")
     .trim()
     .max(100, "Name must be at most 100 characters"),
   phone: z
     .string()
     .trim()
-    .min(10, "Phone must be at least 10 characters")
-    .max(15, "Phone must be at most 15 characters")
+    .regex(/^\+91[6-9]\d{9}$/, "Use Indian E.164 format, for example +919876543210")
     .optional()
     .or(z.literal("")),
+  role: portalRoleSchema.default("CUSTOMER"),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: "Passwords do not match",
+  path: ["confirmPassword"],
 });
 
 export type RegisterFormData = z.infer<typeof registerSchema>;

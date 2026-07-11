@@ -14,8 +14,13 @@ export type OrderIdParam = z.infer<typeof orderIdParamSchema>;
 
 export const manualAssignSchema = z.object({
   agentId: z
-    .string({ required_error: "agentId is required" })
-    .uuid("agentId must be a valid UUID"),
+    .string({ required_error: "Agent ID is required" })
+    .uuid("Agent ID must be a valid UUID"),
+});
+
+export const reassignSchema = z.object({
+  agentId: z.string().uuid("Agent ID must be a valid UUID").optional(),
+  reason: z.string().min(10, "Reason must be at least 10 characters long"),
 });
 
 export type ManualAssignInput = z.infer<typeof manualAssignSchema>;

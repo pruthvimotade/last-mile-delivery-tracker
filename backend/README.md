@@ -17,7 +17,7 @@ npm run dev                # tsx watch, http://localhost:4000
 ```
 
 - Health check: `GET /api/v1/health/live`, `GET /api/v1/health/ready`
-- API docs: `GET /docs`
+- API docs: `GET /docs` or `GET /api-docs`
 
 ## Folder structure
 ```

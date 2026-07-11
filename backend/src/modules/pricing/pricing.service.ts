@@ -1,9 +1,8 @@
 /**
  * DECIMAL STRATEGY:
- * To ensure money precision and align with the Indian currency system (Rupees/Paise),
- * all internal money calculations use Prisma's Decimal (decimal.js). We avoid native 
- * JS Numbers during calculation to prevent floating-point errors, and only convert 
- * to Number at the final API response boundary.
+ * Prices and billable weights stay as Decimal values through calculation and order
+ * persistence. Native numbers are only created by calculate() for quote responses.
+ * Currency is rounded half-up to paise and weights to three decimal places.
  */
 import type { OrderType, RateType } from "@prisma/client";
 import { Decimal } from "@prisma/client/runtime/library";
@@ -12,6 +11,7 @@ import { ApiError } from "../../utils/ApiError";
 import { pricingRepository } from "./pricing.repository";
 import type {
   CalculatePriceInput,
+  PricingCalculation,
   PricingBreakdown,
   ZoneType,
 } from "./pricing.types";
@@ -20,10 +20,27 @@ import type {
 
 /** Divisor for volumetric weight: (L × W × H) / DIVISOR */
 const VOLUMETRIC_DIVISOR = 5000;
+const WEIGHT_DECIMAL_PLACES = 3;
+const CURRENCY_DECIMAL_PLACES = 2;
 
 // ─── Service ────────────────────────────────────────────────────────────────
 
 export const pricingService = {
+  /**
+   * Calculate a quote for an HTTP response.
+   * This is the only public path that converts exact Decimal values to numbers.
+   */
+  async calculate(input: CalculatePriceInput): Promise<PricingBreakdown> {
+    return toPricingBreakdown(await calculatePrecisely(input));
+  },
+
+  /** Calculate exact values for order creation and Prisma persistence. */
+  async calculateForOrder(input: CalculatePriceInput): Promise<PricingCalculation> {
+    return calculatePrecisely(input);
+  },
+};
+
+async function calculatePrecisely(input: CalculatePriceInput): Promise<PricingCalculation> {
   /**
    * Calculates the full pricing breakdown for a shipment.
    *
@@ -35,7 +52,6 @@ export const pricingService = {
    * 5. Look up the matching rate card (by zone type + order type)
    * 6. Compute base price, COD surcharge, and final price
    */
-  async calculate(input: CalculatePriceInput): Promise<PricingBreakdown> {
     // ── 1. Fetch areas ──────────────────────────────────────────────────
     const [pickupArea, dropArea] = await Promise.all([
       pricingRepository.findAreaWithZone(input.pickupAreaId),
@@ -57,11 +73,22 @@ export const pricingService = {
       pickupZone.id === dropZone.id ? "INTRA_ZONE" : "INTER_ZONE";
 
     // ── 3. Volumetric weight ────────────────────────────────────────────
-    const volumetricWeight =
-      (input.length * input.width * input.height) / VOLUMETRIC_DIVISOR;
+    const length = decimalFromInput(input.length).toDecimalPlaces(2);
+    const width = decimalFromInput(input.width).toDecimalPlaces(2);
+    const height = decimalFromInput(input.height).toDecimalPlaces(2);
+    const actualWeight = decimalFromInput(input.actualWeight).toDecimalPlaces(
+      WEIGHT_DECIMAL_PLACES,
+    );
+    const volumetricWeight = length
+      .mul(width)
+      .mul(height)
+      .div(VOLUMETRIC_DIVISOR)
+      .toDecimalPlaces(WEIGHT_DECIMAL_PLACES);
 
     // ── 4. Billable weight ──────────────────────────────────────────────
-    const billableWeight = Math.max(input.actualWeight, volumetricWeight);
+    const billableWeight = Decimal.max(actualWeight, volumetricWeight).toDecimalPlaces(
+      WEIGHT_DECIMAL_PLACES,
+    );
 
     // ── 5. Rate card lookup (zone type + order type) ────────────────────
     const rateType = (zoneType === "INTRA_ZONE" ? "INTRA_ZONE" : "INTER_ZONE") as RateType;
@@ -79,7 +106,7 @@ export const pricingService = {
         "No active rate card found for zone type, order type, and weight",
       );
       throw ApiError.badRequest(
-        `No rate card available for ${zoneType} ${input.orderType} delivery with weight ${billableWeight.toFixed(3)} kg`,
+        `No rate card available for ${zoneType} ${input.orderType} delivery with weight ${billableWeight.toFixed(WEIGHT_DECIMAL_PLACES)} kg`,
       );
     }
 
@@ -90,30 +117,29 @@ export const pricingService = {
 
     // Base + weight-based component
     const weightCharge = perUnitPrice.mul(billableWeight);
-    const subtotal = basePrice.add(weightCharge);
+    const subtotal = basePrice
+      .add(weightCharge)
+      .toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
 
     // COD surcharge (only for COD payments)
     const codCharge = input.paymentType === "COD" ? codSurcharge : new Decimal(0);
 
-    const finalPrice = subtotal.add(codCharge);
-
-    const subtotalNum = subtotal.toNumber();
-    const codChargeNum = codCharge.toNumber();
-    const finalPriceNum = finalPrice.toNumber();
+    const finalPrice = subtotal
+      .add(codCharge)
+      .toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
 
     logger.info(
       {
         pickupZone: pickupZone.code,
         dropZone: dropZone.code,
         zoneType,
-        billableWeight: +billableWeight.toFixed(3),
+        billableWeight: billableWeight.toString(),
         rateCard: rateCard.name,
-        finalPrice: finalPriceNum,
+        finalPrice: finalPrice.toString(),
       },
       "Price calculated",
     );
 
-    // ── 7. Build response ───────────────────────────────────────────────
     return {
       pickupZone: {
         id: pickupZone.id,
@@ -126,12 +152,27 @@ export const pricingService = {
         code: dropZone.code,
       },
       zoneType,
-      actualWeight: +input.actualWeight.toFixed(3),
-      volumetricWeight: +volumetricWeight.toFixed(3),
-      billableWeight: +billableWeight.toFixed(3),
-      basePrice: subtotalNum,
-      codCharge: codChargeNum,
-      finalPrice: finalPriceNum,
+      actualWeight,
+      volumetricWeight,
+      billableWeight,
+      basePrice: subtotal,
+      codCharge,
+      finalPrice,
     };
-  },
-};
+}
+
+function decimalFromInput(value: number): Decimal {
+  return new Decimal(value.toString());
+}
+
+function toPricingBreakdown(calculation: PricingCalculation): PricingBreakdown {
+  return {
+    ...calculation,
+    actualWeight: calculation.actualWeight.toNumber(),
+    volumetricWeight: calculation.volumetricWeight.toNumber(),
+    billableWeight: calculation.billableWeight.toNumber(),
+    basePrice: calculation.basePrice.toNumber(),
+    codCharge: calculation.codCharge.toNumber(),
+    finalPrice: calculation.finalPrice.toNumber(),
+  };
+}

@@ -25,7 +25,8 @@ export async function getQuote(req: Request, res: Response): Promise<void> {
  */
 export async function createOrder(req: Request, res: Response): Promise<void> {
   const input = req.body as CreateOrderInput;
-  const customerId = req.user!.id;
+  // Admin can create orders on behalf of customers
+  const customerId = (req.user!.role === "ADMIN" && input.customerId) ? input.customerId : req.user!.id;
   const order = await orderService.create(input, customerId);
 
   res.status(201).json({
@@ -77,9 +78,8 @@ export async function listOrders(req: Request, res: Response): Promise<void> {
 export async function rescheduleOrder(req: Request, res: Response): Promise<void> {
   const { id } = req.params as unknown as OrderIdParam;
   const { requestedDate } = req.body as RescheduleOrderInput;
-  const customerId = req.user!.id; // Assume only authenticated customer can do this
-
-  const result = await orderService.rescheduleOrder(id, requestedDate, customerId);
+  const caller = req.user!;
+  const result = await orderService.rescheduleOrder(id, requestedDate, caller);
 
   res.status(200).json({
     success: true,

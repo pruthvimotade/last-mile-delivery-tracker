@@ -22,6 +22,7 @@ model User {
   assignerAssignments Assignment[]   @relation("AssignerAssignments")
   notifications       Notification[]
   customerOrders      Order[]        @relation("CustomerOrders")
+  overrides         StatusOverrideLog[]
 
   @@index([role])
   @@index([status])
@@ -112,6 +113,7 @@ model Order {
   pickupArea          Area            @relation("PickupArea", fields: [pickupAreaId], references: [id])
   trackingEvents      TrackingEvent[]
   reschedules         Reschedule[]
+  statusOverrides     StatusOverrideLog[]
 
   @@index([customerId])
   @@index([pickupAreaId])
@@ -217,6 +219,22 @@ model Reschedule {
   @@map("reschedules")
 }
 
+model StatusOverrideLog {
+  id              String      @id @default(uuid()) @db.Uuid
+  orderId         String      @map("order_id") @db.Uuid
+  fromStatus      OrderStatus @map("from_status")
+  toStatus        OrderStatus @map("to_status")
+  reason          String
+  overriddenById  String      @map("overridden_by_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at")
+
+  order           Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  overriddenBy    User        @relation(fields: [overriddenById], references: [id])
+
+  @@index([orderId])
+  @@map("status_override_logs")
+}
+
 enum UserRole {
   ADMIN
   CUSTOMER
@@ -272,6 +290,7 @@ enum AssignmentStatus {
   EXPIRED
   COMPLETED
   CANCELLED
+  REASSIGNED
 }
 
 enum AgentAvailability {

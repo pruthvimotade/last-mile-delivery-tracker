@@ -30,9 +30,10 @@ export function verifyAccessToken(token: string): JwtPayload {
 
 export const authService = {
   /**
-   * Register a new customer.
+   * Internal helper to create a user (hashes password, checks duplicates).
+   * Used by both public registration and admin provisioning.
    */
-  async register(input: RegisterInput): Promise<AuthResponse> {
+  async createUser(input: RegisterInput) {
     // Check for duplicate email
     const existingEmail = await authRepository.findByEmail(input.email);
     if (existingEmail) {
@@ -51,14 +52,29 @@ export const authService = {
     const hashedPassword = await bcrypt.hash(input.password, SALT_ROUNDS);
 
     // Create user
-    const user = await authRepository.createCustomer({
+    const user = await authRepository.createUser({
       email: input.email,
       name: input.name,
       phone: input.phone,
       password: hashedPassword,
+      role: input.role,
     });
 
-    logger.info({ userId: user.id, email: user.email }, "New customer registered");
+    logger.info({ userId: user.id, email: user.email, role: user.role }, "New user registered/provisioned");
+    return user;
+  },
+
+  /**
+   * Register a new account. Privileged roles must be provisioned in production.
+   */
+  async register(input: RegisterInput): Promise<AuthResponse> {
+    if (input.role !== "CUSTOMER" && !env.ALLOW_PRIVILEGED_SELF_REGISTRATION) {
+      throw ApiError.forbidden(
+        "Admin and Delivery Agent accounts must be provisioned by an administrator",
+      );
+    }
+
+    const user = await this.createUser(input);
 
     // Generate token
     const accessToken = signAccessToken({
@@ -93,6 +109,9 @@ export const authService = {
     // Check account status
     if (user.status !== "ACTIVE") {
       throw ApiError.forbidden("Account is not active. Please contact support.");
+    }
+    if (user.role !== input.role) {
+      throw ApiError.unauthorized("The selected account type does not match this account");
     }
 
     logger.info({ userId: user.id, email: user.email }, "User logged in");

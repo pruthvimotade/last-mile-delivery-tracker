@@ -42,12 +42,12 @@ export interface OrderCreateData {
   lengthCm: number;
   widthCm: number;
   heightCm: number;
-  actualWeight: number;
-  volumetricWeight: number;
-  billableWeight: number;
+  actualWeight: Decimal;
+  volumetricWeight: Decimal;
+  billableWeight: Decimal;
   orderType: OrderType;
   paymentType: PaymentType;
-  calculatedPrice: number;
+  calculatedPrice: Decimal;
   description?: string;
   specialInstructions?: string;
 }

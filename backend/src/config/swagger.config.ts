@@ -41,5 +41,5 @@ const swaggerDocument = {
 };
 
 export function mountSwagger(app: Express): void {
-  app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+  app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 }

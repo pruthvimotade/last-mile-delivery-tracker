@@ -75,9 +75,9 @@ export const authRepository = {
   },
 
   /**
-   * Create a new customer user and return public fields.
+   * Create a user and initialize an AgentStatus row for delivery agents.
    */
-  async createCustomer(
+  async createUser(
     data: Omit<RegisterInput, "password"> & { password: string },
   ): Promise<PublicUser> {
     return prisma.user.create({
@@ -86,8 +86,9 @@ export const authRepository = {
         name: data.name,
         phone: data.phone ?? null,
         password: data.password,
-        role: "CUSTOMER",
+        role: data.role,
         status: "ACTIVE",
+        agentStatus: data.role === "AGENT" ? { create: {} } : undefined,
       },
       select: publicUserSelect,
     });

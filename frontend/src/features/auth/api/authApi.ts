@@ -1,9 +1,11 @@
 import { api } from "../../../api/axios";
 import type { User } from "../../../contexts/AuthContext";
+import type { PortalRole } from "../schemas/authSchemas";
 
 export interface LoginPayload {
   email: string;
   password: string;
+  role: PortalRole;
 }
 
 export interface RegisterPayload {
@@ -11,6 +13,7 @@ export interface RegisterPayload {
   password: string;
   name: string;
   phone?: string;
+  role: PortalRole;
 }
 
 export interface AuthResponse {

@@ -25,7 +25,7 @@ export function RecentTrackingCard({ events }: RecentTrackingCardProps) {
                   </div>
                   <div>
                     <p className="text-sm font-medium">
-                      Order {(event.metadata as any)?.orderNumber || "Unknown"}
+                      Order {event.order?.orderNumber || "Unknown"}
                     </p>
                     <p className="text-sm text-muted-foreground">
                       Status updated to <strong className="text-foreground">{event.status.replace(/_/g, " ")}</strong>

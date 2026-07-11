@@ -1,0 +1,259 @@
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { orderApi } from "../../orders/api/orderApi";
+import { adminApi } from "../api/adminApi";
+import { api } from "../../../api/axios";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../../components/ui/table";
+import { Badge } from "../../../components/ui/badge";
+import { Button } from "../../../components/ui/button";
+import { formatINR } from "../../../utils/currency";
+import { Loader2 } from "lucide-react";
+import { useToast } from "../../../hooks/useToast";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../../../components/ui/dialog";
+import { Label } from "../../../components/ui/label";
+import { Select } from "../../../components/ui/select";
+import { Input } from "../../../components/ui/input";
+
+export function AdminOrdersPage() {
+  const queryClient = useQueryClient();
+  const { success, error } = useToast();
+  
+  const [page, setPage] = useState(1);
+  const [orderType, setOrderType] = useState("");
+  const [paymentType, setPaymentType] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+
+  const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [overrideStatus, setOverrideStatus] = useState("");
+  const [overrideReason, setOverrideReason] = useState("");
+
+  const [reassignOrder, setReassignOrder] = useState<any>(null);
+  const [reassignAgentId, setReassignAgentId] = useState("");
+  const [reassignReason, setReassignReason] = useState("");
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin-orders", page, orderType, paymentType, dateFrom, dateTo],
+    queryFn: () => orderApi.getOrders({ 
+      page, 
+      limit: 20,
+      orderType: orderType || undefined,
+      paymentType: paymentType || undefined,
+      dateFrom: dateFrom ? new Date(dateFrom).toISOString() : undefined,
+      dateTo: dateTo ? new Date(dateTo).toISOString() : undefined
+    })
+  });
+
+  const { mutate: overrideTracking, isPending } = useMutation({
+    mutationFn: (payload: { orderId: string, toStatus: string, reason: string }) => 
+      adminApi.overrideTracking(payload.orderId, { toStatus: payload.toStatus, reason: payload.reason }),
+    onSuccess: () => {
+      success("Order status overridden successfully");
+      queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
+      setSelectedOrder(null);
+      setOverrideReason("");
+      setOverrideStatus("");
+    },
+    onError: () => {
+      error("Failed to override order status");
+    }
+  });
+
+  const { mutate: reassignMutate, isPending: reassignPending } = useMutation({
+    mutationFn: async (payload: { orderId: string, agentId?: string, reason: string }) => {
+      const { data } = await api.post(`/assignments/reassign/${payload.orderId}`, {
+        agentId: payload.agentId || undefined,
+        reason: payload.reason
+      });
+      return data;
+    },
+    onSuccess: () => {
+      success("Order reassigned successfully");
+      queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
+      setReassignOrder(null);
+      setReassignAgentId("");
+      setReassignReason("");
+    },
+    onError: (err: any) => {
+      error(err.response?.data?.message || "Failed to reassign order");
+    }
+  });
+
+  if (isLoading) return <div className="flex justify-center p-8"><Loader2 className="animate-spin" /></div>;
+
+  const orders = data?.data?.orders || [];
+  const totalPages = data?.data?.totalPages || 1;
+
+  const handleOverride = () => {
+    if (!selectedOrder || !overrideStatus || !overrideReason) return;
+    overrideTracking({ orderId: selectedOrder.id, toStatus: overrideStatus, reason: overrideReason });
+  };
+
+  const handleReassign = () => {
+    if (!reassignOrder || !reassignReason) return;
+    reassignMutate({ orderId: reassignOrder.id, agentId: reassignAgentId, reason: reassignReason });
+  };
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-bold tracking-tight">Orders Management</h1>
+      
+      <div className="grid grid-cols-4 gap-4 p-4 border rounded-md bg-muted/50">
+        <div className="space-y-2">
+          <Label>Order Type</Label>
+          <Select value={orderType} onChange={(e) => { setOrderType(e.target.value); setPage(1); }}>
+            <option value="">All Types</option>
+            <option value="B2B">B2B</option>
+            <option value="B2C">B2C</option>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label>Payment Type</Label>
+          <Select value={paymentType} onChange={(e) => { setPaymentType(e.target.value); setPage(1); }}>
+            <option value="">All Types</option>
+            <option value="PREPAID">Prepaid</option>
+            <option value="COD">COD</option>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label>Date From</Label>
+          <Input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} />
+        </div>
+        <div className="space-y-2">
+          <Label>Date To</Label>
+          <Input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} />
+        </div>
+      </div>
+
+      <div className="border rounded-md">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Order #</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Price</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Created</TableHead>
+              <TableHead>Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {orders.map((order: any) => (
+              <TableRow key={order.id}>
+                <TableCell className="font-medium">{order.orderNumber}</TableCell>
+                <TableCell>{order.orderType} - {order.paymentType}</TableCell>
+                <TableCell>{formatINR(order.calculatedPrice || 0)}</TableCell>
+                <TableCell>
+                  <Badge variant="outline">{order.status.replace(/_/g, " ")}</Badge>
+                </TableCell>
+                <TableCell>{new Date(order.createdAt).toLocaleDateString()}</TableCell>
+                <TableCell className="space-x-2">
+                  <Button variant="outline" size="sm" onClick={() => {
+                    setSelectedOrder(order);
+                    setOverrideStatus(order.status);
+                  }}>
+                    Override
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => {
+                    setReassignOrder(order);
+                  }}>
+                    Reassign
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+            {orders.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} className="text-center py-4">No orders found</TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      <div className="flex justify-between items-center mt-4">
+        <Button variant="outline" disabled={page === 1} onClick={() => setPage(p => p - 1)}>Previous</Button>
+        <span>Page {page} of {totalPages}</span>
+        <Button variant="outline" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next</Button>
+      </div>
+
+      <Dialog open={!!selectedOrder} onOpenChange={(open) => !open && setSelectedOrder(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Override Order Status</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Current Status</Label>
+              <div className="p-2 bg-muted rounded-md">{selectedOrder?.status.replace(/_/g, " ")}</div>
+            </div>
+            <div className="space-y-2">
+              <Label>New Status</Label>
+              <Select value={overrideStatus} onChange={(e) => setOverrideStatus(e.target.value)}>
+                <option value="PENDING">PENDING</option>
+                <option value="CONFIRMED">CONFIRMED</option>
+                <option value="ASSIGNED">ASSIGNED</option>
+                <option value="PICKED_UP">PICKED UP</option>
+                <option value="IN_TRANSIT">IN TRANSIT</option>
+                <option value="OUT_FOR_DELIVERY">OUT FOR DELIVERY</option>
+                <option value="DELIVERED">DELIVERED</option>
+                <option value="CANCELLED">CANCELLED</option>
+                <option value="RETURNED">RETURNED</option>
+                <option value="FAILED">FAILED</option>
+                <option value="RESCHEDULED">RESCHEDULED</option>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Reason (Required)</Label>
+              <Input 
+                value={overrideReason} 
+                onChange={(e) => setOverrideReason(e.target.value)} 
+                placeholder="E.g. Operational delay, manually requested by customer..." 
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSelectedOrder(null)}>Cancel</Button>
+            <Button onClick={handleOverride} disabled={isPending || !overrideReason || overrideStatus === selectedOrder?.status}>
+              {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Confirm Override
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!reassignOrder} onOpenChange={(open) => !open && setReassignOrder(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reassign Agent</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Target Agent ID (Optional)</Label>
+              <Input 
+                value={reassignAgentId} 
+                onChange={(e) => setReassignAgentId(e.target.value)} 
+                placeholder="Leave blank for auto-reassignment" 
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Reason (Required)</Label>
+              <Input 
+                value={reassignReason} 
+                onChange={(e) => setReassignReason(e.target.value)} 
+                placeholder="E.g. Agent vehicle breakdown" 
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReassignOrder(null)}>Cancel</Button>
+            <Button onClick={handleReassign} disabled={reassignPending || !reassignReason}>
+              {reassignPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Confirm Reassignment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

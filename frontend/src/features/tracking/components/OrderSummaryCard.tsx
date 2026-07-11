@@ -1,6 +1,7 @@
 import { Card, CardHeader, CardTitle, CardContent } from "../../../components/ui/card";
 import type { OrderWithTracking } from "../api/trackingApi";
 import { MapPin, Box, Banknote, UserCircle } from "lucide-react";
+import { formatINR } from "../../../utils/currency";
 
 interface OrderSummaryCardProps {
   order: OrderWithTracking;
@@ -61,9 +62,12 @@ export function OrderSummaryCard({ order }: OrderSummaryCardProps) {
               <Banknote className="h-4 w-4" />
               <h3 className="font-semibold text-sm">Financials</h3>
             </div>
-            <div className="text-sm space-y-1 text-muted-foreground">
-              <p>Payment: <span className="font-medium text-foreground">{order.paymentType}</span></p>
-              <p>Total: <span className="font-medium text-foreground text-lg text-primary">${Number(order.calculatedPrice).toFixed(2)}</span></p>
+            <div>
+              <p className="text-sm text-muted-foreground mb-1">Pricing Breakdown</p>
+              <div className="space-y-1 text-sm bg-muted/20 p-3 rounded-md">
+                <p>Base: <span className="font-medium text-foreground">{formatINR(order.calculatedPrice || 0)}</span></p>
+                <p>Total: <span className="font-medium text-foreground text-lg text-primary">{formatINR(order.calculatedPrice || 0)}</span></p>
+              </div>
             </div>
 
             <div className="flex items-center gap-2 text-muted-foreground pt-4 mt-4 border-t">

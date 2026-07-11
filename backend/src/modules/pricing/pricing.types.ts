@@ -19,7 +19,8 @@ export interface CalculatePriceInput {
 
 // ─── Service Output ─────────────────────────────────────────────────────────
 
-export interface PricingBreakdown {
+/** Exact calculation values used for persistence and internal business logic. */
+export interface PricingCalculation {
   pickupZone: {
     id: string;
     name: string;
@@ -30,6 +31,19 @@ export interface PricingBreakdown {
     name: string;
     code: string;
   };
+  zoneType: ZoneType;
+  actualWeight: Decimal;
+  volumetricWeight: Decimal;
+  billableWeight: Decimal;
+  basePrice: Decimal;
+  codCharge: Decimal;
+  finalPrice: Decimal;
+}
+
+/** Number-shaped pricing data exposed in HTTP quote responses. */
+export interface PricingBreakdown {
+  pickupZone: PricingCalculation["pickupZone"];
+  dropZone: PricingCalculation["dropZone"];
   zoneType: ZoneType;
   actualWeight: number;
   volumetricWeight: number;

@@ -13,10 +13,24 @@ export function Sidebar() {
   ];
 
   if (user?.role === "ADMIN") {
+    // Override default dashboard/orders with Admin views if needed
+    // Actually we keep dashboard -> /admin, orders -> /admin/orders
+    const baseItems = [
+      { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
+      { name: "Orders", href: "/admin/orders", icon: Package },
+    ];
+    navItems.length = 0;
     navItems.push(
-      { name: "Agents", href: "/agents", icon: Users },
+      ...baseItems,
+      { name: "Zones", href: "/admin/zones", icon: Map },
+      { name: "Areas", href: "/admin/areas", icon: Map },
+      { name: "Rate Cards", href: "/admin/rate-cards", icon: Settings },
+      { name: "Users", href: "/users", icon: Users },
       { name: "Settings", href: "/settings", icon: Settings }
     );
+  } else if (user?.role === "AGENT") {
+    navItems.length = 0;
+    navItems.push({ name: "Dashboard", href: "/agent", icon: LayoutDashboard });
   }
 
   return (

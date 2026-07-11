@@ -1,11 +1,12 @@
 import { createContext, useContext, useState, type ReactNode, useEffect } from "react";
 import { authApi } from "../features/auth/api/authApi";
+import type { PortalRole } from "../features/auth/schemas/authSchemas";
 
 export interface User {
   id: string;
   name: string;
   email: string;
-  role: "ADMIN" | "AGENT" | "CUSTOMER" | "DISPATCHER" | "WAREHOUSE";
+  role: PortalRole;
 }
 
 interface AuthContextType {

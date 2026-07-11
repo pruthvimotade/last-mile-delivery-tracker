@@ -17,7 +17,7 @@ export function LoginPage() {
             Welcome back
           </CardTitle>
           <CardDescription className="text-center">
-            Enter your email and password to access your account
+            Choose your account type, then enter your email and password
           </CardDescription>
         </CardHeader>
         <CardContent>

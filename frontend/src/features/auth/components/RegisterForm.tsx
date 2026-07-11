@@ -3,16 +3,23 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { registerSchema, type RegisterFormData } from "../schemas/authSchemas";
+import {
+  dashboardPathByRole,
+  registerSchema,
+  type RegisterFormData,
+} from "../schemas/authSchemas";
 import { authApi } from "../api/authApi";
+import { useAuth } from "../../../contexts/AuthContext";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
+import { Select } from "../../../components/ui/select";
 import { Loader2 } from "lucide-react";
 import { AxiosError } from "axios";
 
 export function RegisterForm() {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const {
@@ -21,13 +28,16 @@ export function RegisterForm() {
     formState: { errors },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
+    defaultValues: { role: "CUSTOMER" },
   });
 
   const mutation = useMutation({
     mutationFn: authApi.register,
-    onSuccess: () => {
-      // Redirect to login after successful registration
-      navigate("/login", { replace: true });
+    onSuccess: (data) => {
+      // Auto login after registration
+      login(data.data.tokens.accessToken, data.data.user);
+      
+      navigate(dashboardPathByRole[data.data.user.role], { replace: true });
     },
     onError: (error: AxiosError<{ message?: string }>) => {
       setErrorMsg(
@@ -39,11 +49,12 @@ export function RegisterForm() {
   const onSubmit = (data: RegisterFormData) => {
     setErrorMsg(null);
     // Sanitize optional phone field if it's empty string
-    const payload = {
-      ...data,
+    const { confirmPassword, ...payload } = data;
+    void confirmPassword;
+    mutation.mutate({
+      ...payload,
       phone: data.phone === "" ? undefined : data.phone,
-    };
-    mutation.mutate(payload);
+    });
   };
 
   return (
@@ -59,6 +70,9 @@ export function RegisterForm() {
         <Input
           id="name"
           placeholder="John Doe"
+          autoComplete="name"
+          minLength={2}
+          maxLength={100}
           {...register("name")}
         />
         {errors.name && (
@@ -67,11 +81,14 @@ export function RegisterForm() {
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="email">Email</Label>
+        <Label htmlFor="email">Email Address</Label>
         <Input
           id="email"
           type="email"
           placeholder="m@example.com"
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
           {...register("email")}
         />
         {errors.email && (
@@ -84,6 +101,9 @@ export function RegisterForm() {
         <Input
           id="password"
           type="password"
+          autoComplete="new-password"
+          minLength={12}
+          maxLength={128}
           {...register("password")}
         />
         {errors.password && (
@@ -92,15 +112,49 @@ export function RegisterForm() {
       </div>
 
       <div className="space-y-2">
+        <Label htmlFor="confirmPassword">Confirm Password</Label>
+        <Input
+          id="confirmPassword"
+          type="password"
+          autoComplete="new-password"
+          minLength={12}
+          maxLength={128}
+          {...register("confirmPassword")}
+        />
+        {errors.confirmPassword && (
+          <p className="text-sm text-destructive">{errors.confirmPassword.message}</p>
+        )}
+      </div>
+
+      <div className="space-y-2">
         <Label htmlFor="phone">Phone Number (Optional)</Label>
         <Input
           id="phone"
-          placeholder="+1234567890"
+          type="tel"
+          placeholder="+919876543210"
+          autoComplete="tel"
+          inputMode="tel"
+          pattern="\+91[6-9][0-9]{9}"
           {...register("phone")}
         />
         {errors.phone && (
           <p className="text-sm text-destructive">{errors.phone.message}</p>
         )}
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="role">Account Type</Label>
+        <Select id="role" {...register("role")} disabled={mutation.isPending}>
+          <option value="CUSTOMER">Customer</option>
+          <option value="ADMIN">Admin</option>
+          <option value="AGENT">Delivery Agent</option>
+        </Select>
+        {errors.role && (
+          <p className="text-sm text-destructive">{errors.role.message}</p>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Admin and Delivery Agent accounts are provisioned by your organization in production.
+        </p>
       </div>
 
       <Button type="submit" className="w-full" disabled={mutation.isPending}>

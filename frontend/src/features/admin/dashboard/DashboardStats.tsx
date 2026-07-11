@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/card";
-import { Package, Truck, AlertTriangle, Users, DollarSign, Calendar } from "lucide-react";
+import { Package, Truck, AlertTriangle, Users, Banknote, Calendar } from "lucide-react";
 import type { AggregatedAdminData } from "../api/adminApi";
+import { formatINR } from "../../../utils/currency";
 
 interface DashboardStatsProps {
   stats: AggregatedAdminData["stats"];
@@ -59,13 +60,13 @@ export function DashboardStats({ stats }: DashboardStatsProps) {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="bg-primary text-primary-foreground">
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Revenue</CardTitle>
-          <DollarSign className="h-4 w-4 text-primary" />
+          <CardTitle className="text-sm font-medium">Today's Revenue</CardTitle>
+          <Banknote className="h-4 w-4" />
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">${stats.revenue.toFixed(2)}</div>
+          <div className="text-2xl font-bold">{formatINR(stats.revenue)}</div>
         </CardContent>
       </Card>
     </div>

@@ -171,6 +171,11 @@ export const orderRepository = {
     status?: OrderStatus;
     customerId?: string;
     agentId?: string;
+    zoneId?: string;
+    orderType?: string;
+    paymentType?: string;
+    dateFrom?: string;
+    dateTo?: string;
   }): Promise<{ orders: OrderSummary[]; total: number }> {
     const where: Prisma.OrderWhereInput = {};
 
@@ -183,6 +188,24 @@ export const orderRepository = {
     // AGENT: only orders where at least one assignment links to this agent
     if (params.agentId) {
       where.assignments = { some: { agentId: params.agentId } };
+    }
+    // ZONE: only orders where pickupArea or dropArea belongs to the zone
+    if (params.zoneId) {
+      where.OR = [
+        { pickupArea: { zoneId: params.zoneId } },
+        { dropArea: { zoneId: params.zoneId } },
+      ];
+    }
+    if (params.orderType) {
+      where.orderType = params.orderType as any;
+    }
+    if (params.paymentType) {
+      where.paymentType = params.paymentType as any;
+    }
+    if (params.dateFrom || params.dateTo) {
+      where.createdAt = {};
+      if (params.dateFrom) where.createdAt.gte = new Date(params.dateFrom);
+      if (params.dateTo) where.createdAt.lte = new Date(params.dateTo);
     }
 
     const [orders, total] = await prisma.$transaction([

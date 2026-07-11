@@ -7,6 +7,7 @@ import {
   DialogFooter,
 } from "../../../components/ui/dialog";
 import { Button } from "../../../components/ui/button";
+import { formatINR } from "../../../utils/currency";
 import { Loader2 } from "lucide-react";
 
 interface OrderConfirmationDialogProps {
@@ -36,12 +37,9 @@ export function OrderConfirmationDialog({
       </DialogHeader>
       
       {summary && (
-        <div className="py-6 flex flex-col items-center justify-center space-y-2 bg-muted/20 rounded-md border border-dashed">
-          <span className="text-sm text-muted-foreground uppercase tracking-wider font-medium">Final Price</span>
-          <span className="text-4xl font-bold text-primary">${summary.finalPrice.toFixed(2)}</span>
-          <span className="text-xs text-muted-foreground mt-2">
-            ({paymentType === "COD" ? "Cash on Delivery" : "Prepaid"})
-          </span>
+        <div className="py-4 border-y my-4 text-center">
+          <span className="text-4xl font-bold text-primary">{formatINR(summary.finalPrice)}</span>
+          <p className="text-sm text-muted-foreground mt-1">To be paid via {paymentType}</p>
         </div>
       )}
 
