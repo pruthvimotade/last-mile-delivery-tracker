@@ -76,7 +76,11 @@ export function CreateOrderPage() {
     const data = getValues();
     calculateMutation.mutate({
       pickupPincode: data.pickup.pincode,
+      pickupLatitude: data.pickup.latitude,
+      pickupLongitude: data.pickup.longitude,
       dropPincode: data.drop.pincode,
+      dropLatitude: data.drop.latitude,
+      dropLongitude: data.drop.longitude,
       length: data.packageDetails.length,
       width: data.packageDetails.width,
       height: data.packageDetails.height,

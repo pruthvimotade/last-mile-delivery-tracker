@@ -11,8 +11,12 @@ export interface Area {
 export interface CalculatePricePayload {
   pickupAreaId?: string;
   pickupPincode?: string;
+  pickupLatitude: number;
+  pickupLongitude: number;
   dropAreaId?: string;
   dropPincode?: string;
+  dropLatitude: number;
+  dropLongitude: number;
   length: number;
   width: number;
   height: number;
@@ -40,14 +44,10 @@ export interface CreateOrderPayload extends CalculatePricePayload {
   pickupAddress: string;
   pickupAddressLine2?: string;
   pickupContact: string;
-  pickupLatitude: number;
-  pickupLongitude: number;
   pickupPlaceId: string;
   dropAddress: string;
   dropAddressLine2?: string;
   dropContact: string;
-  dropLatitude: number;
-  dropLongitude: number;
   dropPlaceId: string;
   description?: string;
   specialInstructions?: string;

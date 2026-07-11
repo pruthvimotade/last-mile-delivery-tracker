@@ -25,7 +25,9 @@ export function OrderSummaryCard({ order }: OrderSummaryCardProps) {
               <h3 className="font-semibold text-sm">Pickup Origin</h3>
             </div>
             <p className="text-sm">{order.pickupAddress}</p>
-            <p className="text-xs text-muted-foreground">{order.pickupArea.name} ({order.pickupArea.zone.name})</p>
+            {order.pickupArea && (
+              <p className="text-xs text-muted-foreground">{order.pickupArea.name} ({order.pickupArea.zone?.name})</p>
+            )}
             <p className="text-xs font-medium pt-2">{order.pickupContact}</p>
           </div>
 
@@ -36,7 +38,9 @@ export function OrderSummaryCard({ order }: OrderSummaryCardProps) {
               <h3 className="font-semibold text-sm">Drop Destination</h3>
             </div>
             <p className="text-sm">{order.dropAddress}</p>
-            <p className="text-xs text-muted-foreground">{order.dropArea.name} ({order.dropArea.zone.name})</p>
+            {order.dropArea && (
+              <p className="text-xs text-muted-foreground">{order.dropArea.name} ({order.dropArea.zone?.name})</p>
+            )}
             <p className="text-xs font-medium pt-2">{order.dropContact}</p>
           </div>
 

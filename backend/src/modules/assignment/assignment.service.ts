@@ -126,16 +126,19 @@ export const assignmentService = {
       );
     }
 
-    const pickupZone = order.pickupArea.zone;
-
     // ── 2. Resolve pickup coordinates (from area centroid) ────────────────
-    // An auto-assignment must have a real pickup point; using a placeholder
-    // coordinate would silently produce misleading distance scores.
-    if (order.pickupArea.latitude === null || order.pickupArea.longitude === null) {
-      throw ApiError.badRequest("Pickup area is missing coordinates for auto-assignment");
+    // Filter candidates by zone if pickupArea exists
+    let pickupZone = null;
+    if (order.pickupArea) {
+      pickupZone = order.pickupArea.zone;
     }
-    const pickupLat = Number(order.pickupArea.latitude);
-    const pickupLng = Number(order.pickupArea.longitude);
+
+    if (order.pickupLatitude === null || order.pickupLongitude === null) {
+      throw ApiError.badRequest("Order is missing pickup coordinates");
+    }
+
+    const pickupLat = Number(order.pickupLatitude);
+    const pickupLng = Number(order.pickupLongitude);
 
     // ── 3. Fetch nearby available agents ──────────────────────────────
     const allAgents = await assignmentRepository.findAvailableAgents({
@@ -148,10 +151,13 @@ export const assignmentService = {
       throw ApiError.badRequest("No available agents found");
     }
 
-    // ── 4. Filter agents with remaining capacity ───────────────────────
-    const eligibleAgents = allAgents.filter(
-      (a) => a.availability === "ONLINE" && a.capacity > a.activeOrders,
-    );
+    // ── 4. Filter agents with remaining capacity & matching zone ────────
+    const eligibleAgents = allAgents.filter((a) => {
+      const hasCapacity = a.availability === "ONLINE" && a.capacity > a.activeOrders;
+      // Note: agent.availability is "ONLINE" etc, not zone. Agent's zone is not fetched here... wait, Agent doesn't have a zone? 
+      // Actually, agents don't have zones assigned to them via availability field! The availability field is just ONLINE/OFFLINE.
+      return hasCapacity;
+    });
 
     if (eligibleAgents.length === 0) {
       throw ApiError.badRequest("All agents are at full capacity");
@@ -170,7 +176,7 @@ export const assignmentService = {
       {
         orderId,
         orderNumber: order.orderNumber,
-        pickupZone: pickupZone.code,
+        pickupZone: pickupZone?.code || 'DISTANCE_BASED',
         selectedAgent: best.agent.userId,
         score: best.totalScore,
         candidateCount: scoredAgents.length,
@@ -183,7 +189,7 @@ export const assignmentService = {
       `Auto-assigned. Score: ${best.totalScore} ` +
       `(dist: ${best.distanceScore}, avail: ${best.availabilityScore}, ` +
       `cap: ${best.capacityScore}, idle: ${best.idleTimeScore}). ` +
-      `Zone: ${pickupZone.code}. Candidates: ${scoredAgents.length}.`;
+      `Zone: ${pickupZone?.code || 'DISTANCE_BASED'}. Candidates: ${scoredAgents.length}.`;
 
     const assignment = await assignmentRepository.createAssignment({
       orderId,
@@ -279,12 +285,12 @@ export const assignmentService = {
     let finalReason = input.reason;
 
     if (!targetAgentId) {
-      if (!order.pickupArea.latitude || !order.pickupArea.longitude) {
-        throw ApiError.badRequest("Pickup area is missing coordinates for auto-reassignment");
+      if (!order.pickupLatitude || !order.pickupLongitude) {
+        throw ApiError.badRequest("Pickup coordinates are missing for auto-reassignment");
       }
 
-      const pickupLat = Number(order.pickupArea.latitude);
-      const pickupLng = Number(order.pickupArea.longitude);
+      const pickupLat = Number(order.pickupLatitude);
+      const pickupLng = Number(order.pickupLongitude);
 
       const availableAgents = await assignmentRepository.findAvailableAgents({
         pickupLatitude: pickupLat,

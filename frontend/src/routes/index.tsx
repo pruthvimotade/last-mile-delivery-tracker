@@ -114,6 +114,14 @@ export const router = createBrowserRouter([
                     ),
                   },
                   {
+                    path: "tracking",
+                    element: (
+                      <Lazy>
+                        <TrackingPage />
+                      </Lazy>
+                    ),
+                  },
+                  {
                     path: "tracking/:orderId",
                     element: (
                       <Lazy>

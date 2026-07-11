@@ -1,10 +1,9 @@
 import { useFormContext } from "react-hook-form";
-import { useQuery } from "@tanstack/react-query";
+
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { GoogleAddressAutocomplete } from "../../../components/maps/GoogleAddressAutocomplete";
 import type { OrderFormData } from "../schemas/orderSchemas";
-import { orderApi } from "../api/orderApi";
 
 interface AddressInputProps {
   type: "pickup" | "drop";
@@ -18,12 +17,6 @@ export function AddressInput({ type }: AddressInputProps) {
     formState: { errors },
   } = useFormContext<OrderFormData>();
 
-  const { data: areasData } = useQuery({
-    queryKey: ["areas"],
-    queryFn: () => orderApi.getAreas(),
-  });
-
-  const areas = areasData?.data || [];
   const typeErrors = errors[type];
 
   const handleAddressSelect = (
@@ -39,12 +32,6 @@ export function AddressInput({ type }: AddressInputProps) {
     setValue(`${type}.placeId`, placeId, { shouldValidate: true });
     setValue(`${type}.pincode`, pincode || "", { shouldValidate: true });
 
-    if (pincode) {
-      const isServiced = areas.some((a: any) => a.pincode === pincode);
-      setValue(`${type}.isServiceable`, isServiced, { shouldValidate: true });
-    } else {
-      setValue(`${type}.isServiceable`, false, { shouldValidate: true });
-    }
   };
 
   return (
@@ -86,12 +73,11 @@ export function AddressInput({ type }: AddressInputProps) {
               setValue(`${type}.longitude`, undefined as any, { shouldValidate: true });
               setValue(`${type}.placeId`, "", { shouldValidate: true });
               setValue(`${type}.pincode`, "", { shouldValidate: true });
-              setValue(`${type}.isServiceable`, undefined as any, { shouldValidate: true });
             }
           }}
           onAddressSelected={handleAddressSelect}
           placeholder="Start typing your address..."
-          error={(typeErrors?.addressLine1?.message || typeErrors?.placeId?.message || typeErrors?.isServiceable?.message) as string}
+          error={(typeErrors?.addressLine1?.message || typeErrors?.placeId?.message) as string}
         />
       </div>
 

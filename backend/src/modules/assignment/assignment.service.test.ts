@@ -40,22 +40,23 @@ import type { AgentCandidate } from "./assignment.types";
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
-const ZONE = { id: "zone-1", name: "Mumbai Central", code: "MUM-C" };
-
-/** Mock order for assignment. Pickup area at Mumbai Central (approx 18.94, 72.82) */
-function makeOrder() {
-  return {
-    id: "order-1",
-    orderNumber: "ORD-20250710-ABC123",
-    status: "PENDING",
-    pickupArea: {
-      id: "area-1",
-      latitude: new Decimal("18.94"),
-      longitude: new Decimal("72.82"),
-      zone: ZONE,
-    },
-  };
-}
+/** Mock order for assignment. */
+const makeOrder = () =>
+    ({
+      id: "ord_1",
+      orderNumber: "ORD-123",
+      status: "PENDING",
+      pickupLatitude: new Decimal(18.52),
+      pickupLongitude: new Decimal(73.85),
+      pickupArea: {
+        id: "area_1",
+        zone: {
+          id: "zone_1",
+          name: "Zone 1",
+          code: "Z1",
+        },
+      },
+    } as any);
 
 /**
  * Build a mock agent candidate.

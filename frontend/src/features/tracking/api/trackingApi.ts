@@ -55,20 +55,20 @@ export interface OrderWithTracking {
     email: string;
     phone: string | null;
   };
-  pickupArea: {
+  pickupLatitude?: number | null;
+  pickupLongitude?: number | null;
+  dropLatitude?: number | null;
+  dropLongitude?: number | null;
+  pickupArea?: {
     id: string;
     name: string;
     zone: { id: string; name: string };
-    latitude?: number | null;
-    longitude?: number | null;
-  };
-  dropArea: {
+  } | null;
+  dropArea?: {
     id: string;
     name: string;
     zone: { id: string; name: string };
-    latitude?: number | null;
-    longitude?: number | null;
-  };
+  } | null;
   assignments: {
     id: string;
     status: string;

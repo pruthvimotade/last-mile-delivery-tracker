@@ -4,10 +4,8 @@
  * persistence. Native numbers are only created by calculate() for quote responses.
  * Currency is rounded half-up to paise and weights to three decimal places.
  */
-import type { OrderType, RateType } from "@prisma/client";
 import { Decimal } from "@prisma/client/runtime/library";
 import { logger } from "../../config/logger.config";
-import { ApiError } from "../../utils/ApiError";
 import { pricingRepository } from "./pricing.repository";
 import type {
   CalculatePriceInput,
@@ -15,6 +13,7 @@ import type {
   PricingBreakdown,
   ZoneType,
 } from "./pricing.types";
+import { getGoogleRoadDistance } from "../../lib/googleMaps";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -23,12 +22,43 @@ const VOLUMETRIC_DIVISOR = 5000;
 const WEIGHT_DECIMAL_PLACES = 3;
 const CURRENCY_DECIMAL_PLACES = 2;
 
+const getBasePriceByWeight = (weight: number): number => {
+  if (weight <= 1) return 40;
+  if (weight <= 3) return 50;
+  if (weight <= 5) return 65;
+  if (weight <= 10) return 90;
+  if (weight <= 15) return 120;
+  if (weight <= 20) return 150;
+  if (weight <= 25) return 180;
+  if (weight <= 30) return 220;
+  return 250 + Math.ceil(weight - 30) * 10;
+};
+
+const getDistanceMultiplier = (distanceKm: number): number => {
+  if (distanceKm <= 5) return 1.0;
+  if (distanceKm <= 10) return 1.2;
+  if (distanceKm <= 20) return 1.5;
+  if (distanceKm <= 30) return 2.0;
+  return 2.5;
+};
+
+const haversineDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * (Math.PI / 180);
+  const dLon = (lon2 - lon1) * (Math.PI / 180);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+};
+
 // ─── Service ────────────────────────────────────────────────────────────────
 
 export const pricingService = {
   /**
    * Calculate a quote for an HTTP response.
-   * This is the only public path that converts exact Decimal values to numbers.
    */
   async calculate(input: CalculatePriceInput): Promise<PricingBreakdown> {
     return toPricingBreakdown(await calculatePrecisely(input));
@@ -46,140 +76,109 @@ export const pricingService = {
 };
 
 async function calculatePrecisely(input: CalculatePriceInput): Promise<PricingCalculation> {
-  /**
-   * Calculates the full pricing breakdown for a shipment.
-   *
-   * Steps:
-   * 1. Validate & fetch both areas (with zones)
-   * 2. Classify zone relationship (INTRA vs INTER)
-   * 3. Calculate volumetric weight
-   * 4. Determine billable weight
-   * 5. Look up the matching rate card (by zone type + order type)
-   * 6. Compute base price, COD surcharge, and final price
-   */
-    // ── 1. Fetch areas ──────────────────────────────────────────────────
-    const [pickupArea, dropArea] = await Promise.all([
-      input.pickupAreaId
-        ? pricingRepository.findAreaWithZone(input.pickupAreaId)
-        : input.pickupPincode
-        ? pricingRepository.findAreaByPincode(input.pickupPincode)
-        : null,
-      input.dropAreaId
-        ? pricingRepository.findAreaWithZone(input.dropAreaId)
-        : input.dropPincode
-        ? pricingRepository.findAreaByPincode(input.dropPincode)
-        : null,
-    ]);
+  // ── 1. Area lookups for analytics (DO NOT BLOCK IF NULL) ────────
+  let pickupArea = null;
+  let dropArea = null;
 
-    if (!pickupArea) {
-      throw ApiError.badRequest(
-        input.pickupPincode
-          ? `Sorry, we currently do not provide delivery services to the pickup location (Pincode: ${input.pickupPincode}).`
-          : "Pickup area not found or inactive"
-      );
-    }
-    if (!dropArea) {
-      throw ApiError.badRequest(
-        input.dropPincode
-          ? `Sorry, we currently do not provide delivery services to the drop location (Pincode: ${input.dropPincode}).`
-          : "Drop area not found or inactive"
-      );
-    }
+  try {
+    if (input.pickupAreaId) pickupArea = await pricingRepository.findAreaWithZone(input.pickupAreaId);
+    else if (input.pickupPincode) pickupArea = await pricingRepository.findAreaByPincode(input.pickupPincode);
+  } catch (err) { logger.warn("Failed to find pickup area"); }
+  
+  try {
+    if (input.dropAreaId) dropArea = await pricingRepository.findAreaWithZone(input.dropAreaId);
+    else if (input.dropPincode) dropArea = await pricingRepository.findAreaByPincode(input.dropPincode);
+  } catch (err) { logger.warn("Failed to find drop area"); }
 
-    // ── 2. Zone classification ──────────────────────────────────────────
-    const pickupZone = pickupArea.zone;
-    const dropZone = dropArea.zone;
+  // ── 2. Zone classification ──────────────────────────────────────────
+  let zoneType: ZoneType = "DISTANCE_BASED";
+  if (pickupArea && dropArea) {
+    zoneType = pickupArea.zone.id === dropArea.zone.id ? "INTRA_ZONE" : "INTER_ZONE";
+  }
 
-    const zoneType: ZoneType =
-      pickupZone.id === dropZone.id ? "INTRA_ZONE" : "INTER_ZONE";
+  // ── 3. Volumetric & Billable Weight ───────────────────────────────
+  const length = decimalFromInput(input.length).toDecimalPlaces(2);
+  const width = decimalFromInput(input.width).toDecimalPlaces(2);
+  const height = decimalFromInput(input.height).toDecimalPlaces(2);
+  const actualWeight = decimalFromInput(input.actualWeight).toDecimalPlaces(WEIGHT_DECIMAL_PLACES);
 
-    // ── 3. Volumetric weight ────────────────────────────────────────────
-    const length = decimalFromInput(input.length).toDecimalPlaces(2);
-    const width = decimalFromInput(input.width).toDecimalPlaces(2);
-    const height = decimalFromInput(input.height).toDecimalPlaces(2);
-    const actualWeight = decimalFromInput(input.actualWeight).toDecimalPlaces(
-      WEIGHT_DECIMAL_PLACES,
+  const volumetricWeight = length
+    .mul(width)
+    .mul(height)
+    .div(VOLUMETRIC_DIVISOR)
+    .toDecimalPlaces(WEIGHT_DECIMAL_PLACES);
+
+  const billableWeight = Decimal.max(actualWeight, volumetricWeight).toDecimalPlaces(WEIGHT_DECIMAL_PLACES);
+
+  // ── 4. Distance Calculation ─────────────────────────────────────────
+  let distanceKm = 0;
+  let durationSeconds = 0;
+
+  const googleDist = await getGoogleRoadDistance(
+    input.pickupLatitude,
+    input.pickupLongitude,
+    input.dropLatitude,
+    input.dropLongitude
+  );
+
+  if (googleDist) {
+    distanceKm = googleDist.distanceKm;
+    durationSeconds = googleDist.durationSeconds;
+  } else {
+    logger.warn("Google Distance API failed, falling back to Haversine");
+    distanceKm = haversineDistance(
+      input.pickupLatitude,
+      input.pickupLongitude,
+      input.dropLatitude,
+      input.dropLongitude
     );
-    const volumetricWeight = length
-      .mul(width)
-      .mul(height)
-      .div(VOLUMETRIC_DIVISOR)
-      .toDecimalPlaces(WEIGHT_DECIMAL_PLACES);
+  }
 
-    // ── 4. Billable weight ──────────────────────────────────────────────
-    const billableWeight = Decimal.max(actualWeight, volumetricWeight).toDecimalPlaces(
-      WEIGHT_DECIMAL_PLACES,
-    );
+  // ── 5. Price calculation ────────────────────────────────────────────
+  const basePriceValue = getBasePriceByWeight(billableWeight.toNumber());
+  const distanceMultiplier = getDistanceMultiplier(distanceKm);
+  
+  const subtotalValue = basePriceValue * distanceMultiplier;
+  const subtotal = new Decimal(subtotalValue).toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
+  
+  // COD surcharge 
+  const codCharge = input.paymentType === "COD" ? new Decimal(50) : new Decimal(0); // Using 50 default COD surcharge
 
-    // ── 5. Rate card lookup (zone type + order type) ────────────────────
-    const rateType = (zoneType === "INTRA_ZONE" ? "INTRA_ZONE" : "INTER_ZONE") as RateType;
-    const orderType = input.orderType as OrderType;
+  const finalPrice = subtotal
+    .add(codCharge)
+    .toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
 
-    const rateCard = await pricingRepository.findMatchingRateCard(
-      rateType,
-      orderType,
-      billableWeight,
-    );
-
-    if (!rateCard) {
-      logger.warn(
-        { rateType, orderType, billableWeight },
-        "No active rate card found for zone type, order type, and weight",
-      );
-      throw ApiError.badRequest(
-        `No rate card available for ${zoneType} ${input.orderType} delivery with weight ${billableWeight.toFixed(WEIGHT_DECIMAL_PLACES)} kg`,
-      );
-    }
-
-    // ── 6. Price calculation ────────────────────────────────────────────
-    const basePrice = rateCard.basePrice;
-    const perUnitPrice = rateCard.perUnitPrice ?? new Decimal(0);
-    const codSurcharge = rateCard.codSurcharge;
-
-    // Base + weight-based component
-    const weightCharge = perUnitPrice.mul(billableWeight);
-    const subtotal = basePrice
-      .add(weightCharge)
-      .toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
-
-    // COD surcharge (only for COD payments)
-    const codCharge = input.paymentType === "COD" ? codSurcharge : new Decimal(0);
-
-    const finalPrice = subtotal
-      .add(codCharge)
-      .toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
-
-    logger.info(
-      {
-        pickupZone: pickupZone.code,
-        dropZone: dropZone.code,
-        zoneType,
-        billableWeight: billableWeight.toString(),
-        rateCard: rateCard.name,
-        finalPrice: finalPrice.toString(),
-      },
-      "Price calculated",
-    );
-
-    return {
-      pickupZone: {
-        id: pickupZone.id,
-        name: pickupZone.name,
-        code: pickupZone.code,
-      },
-      dropZone: {
-        id: dropZone.id,
-        name: dropZone.name,
-        code: dropZone.code,
-      },
+  logger.info(
+    {
       zoneType,
-      actualWeight,
-      volumetricWeight,
-      billableWeight,
-      basePrice: subtotal,
-      codCharge,
-      finalPrice,
-    };
+      billableWeight: billableWeight.toString(),
+      distanceKm,
+      finalPrice: finalPrice.toString(),
+    },
+    "Price calculated via Google Distance"
+  );
+
+  return {
+    pickupZone: pickupArea ? {
+      id: pickupArea.zone.id,
+      name: pickupArea.zone.name,
+      code: pickupArea.zone.code,
+    } : undefined,
+    dropZone: dropArea ? {
+      id: dropArea.zone.id,
+      name: dropArea.zone.name,
+      code: dropArea.zone.code,
+    } : undefined,
+    zoneType,
+    actualWeight,
+    volumetricWeight,
+    billableWeight,
+    basePrice: subtotal,
+    codCharge,
+    finalPrice,
+    distanceKm: new Decimal(distanceKm),
+    estimatedDuration: durationSeconds,
+  };
 }
 
 function decimalFromInput(value: number): Decimal {
@@ -195,5 +194,7 @@ function toPricingBreakdown(calculation: PricingCalculation): PricingBreakdown {
     basePrice: calculation.basePrice.toNumber(),
     codCharge: calculation.codCharge.toNumber(),
     finalPrice: calculation.finalPrice.toNumber(),
+    distanceKm: calculation.distanceKm?.toNumber(),
+    estimatedDuration: calculation.estimatedDuration,
   };
 }

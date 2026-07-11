@@ -87,8 +87,8 @@ model Order {
   id                  String          @id @default(uuid()) @db.Uuid
   orderNumber         String          @unique @map("order_number")
   customerId          String          @map("customer_id") @db.Uuid
-  pickupAreaId        String          @map("pickup_area_id") @db.Uuid
-  dropAreaId          String          @map("drop_area_id") @db.Uuid
+  pickupAreaId        String?         @map("pickup_area_id") @db.Uuid
+  dropAreaId          String?         @map("drop_area_id") @db.Uuid
   pickupAddress       String          @map("pickup_address")
   pickupAddressLine2  String?         @map("pickup_address_line2")
   pickupContact       String          @map("pickup_contact")
@@ -101,6 +101,8 @@ model Order {
   dropLatitude        Decimal?        @map("drop_latitude") @db.Decimal(10, 7)
   dropLongitude       Decimal?        @map("drop_longitude") @db.Decimal(10, 7)
   dropPlaceId         String?         @map("drop_place_id")
+  distanceKm          Decimal?        @map("distance_km") @db.Decimal(10, 2)
+  estimatedDuration   Int?            @map("estimated_duration")
   lengthCm            Decimal?        @map("length_cm") @db.Decimal(10, 2)
   widthCm             Decimal?        @map("width_cm") @db.Decimal(10, 2)
   heightCm            Decimal?        @map("height_cm") @db.Decimal(10, 2)
@@ -117,8 +119,8 @@ model Order {
   updatedAt           DateTime        @updatedAt @map("updated_at")
   assignments         Assignment[]
   customer            User            @relation("CustomerOrders", fields: [customerId], references: [id])
-  dropArea            Area            @relation("DropArea", fields: [dropAreaId], references: [id])
-  pickupArea          Area            @relation("PickupArea", fields: [pickupAreaId], references: [id])
+  dropArea            Area?           @relation("DropArea", fields: [dropAreaId], references: [id])
+  pickupArea          Area?           @relation("PickupArea", fields: [pickupAreaId], references: [id])
   trackingEvents      TrackingEvent[]
   reschedules         Reschedule[]
   statusOverrides     StatusOverrideLog[]

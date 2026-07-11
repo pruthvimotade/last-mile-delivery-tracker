@@ -45,11 +45,11 @@ export const assignmentRepository = {
         id: true,
         orderNumber: true,
         status: true,
+        pickupLatitude: true,
+        pickupLongitude: true,
         pickupArea: {
           select: {
             id: true,
-            latitude: true,
-            longitude: true,
             zone: {
               select: {
                 id: true,

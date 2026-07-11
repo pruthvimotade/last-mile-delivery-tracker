@@ -119,8 +119,10 @@ export const orderRepository = {
         data: {
           orderNumber: data.orderNumber,
           customerId: data.customerId,
-          pickupAreaId: data.pickupAreaId,
-          dropAreaId: data.dropAreaId,
+          pickupAreaId: data.pickupAreaId ?? null,
+          dropAreaId: data.dropAreaId ?? null,
+          distanceKm: data.distanceKm ?? null,
+          estimatedDuration: data.estimatedDuration ?? null,
           pickupAddress: data.pickupAddress,
           pickupAddressLine2: data.pickupAddressLine2 ?? null,
           pickupContact: data.pickupContact,

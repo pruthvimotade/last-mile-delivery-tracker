@@ -17,6 +17,10 @@ export const quoteSchema = z.object({
   dropPincode: z
     .string()
     .optional(),
+  pickupLatitude: z.number({ required_error: "pickupLatitude is required" }),
+  pickupLongitude: z.number({ required_error: "pickupLongitude is required" }),
+  dropLatitude: z.number({ required_error: "dropLatitude is required" }),
+  dropLongitude: z.number({ required_error: "dropLongitude is required" }),
   length: z
     .number({ required_error: "length is required" })
     .positive("length must be positive"),

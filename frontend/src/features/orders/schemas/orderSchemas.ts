@@ -6,9 +6,6 @@ export const addressSchema = z.object({
   addressLine1: z.string().min(1, "Address Line 1 is required"),
   addressLine2: z.string().max(200, "Must not exceed 200 characters").optional().or(z.literal("")),
   pincode: z.string().min(1, "Please select an address with a valid pincode"),
-  isServiceable: z.boolean().refine(val => val === true, {
-    message: "Sorry, we currently do not provide delivery services to this location.",
-  }),
   latitude: z.number({ message: "Address coordinates are required" }),
   longitude: z.number({ message: "Address coordinates are required" }),
   placeId: z.string().min(1, "Address Place ID is required"),

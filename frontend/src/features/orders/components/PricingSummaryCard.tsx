@@ -39,7 +39,7 @@ export function PricingSummaryCard({
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Routing</span>
                 <span className="font-medium text-right">
-                  {summary.pickupZone.name} → {summary.dropZone.name}
+                  {summary.pickupZone?.name || "Global Map"} → {summary.dropZone?.name || "Global Map"}
                 </span>
               </div>
               <div className="flex justify-between">

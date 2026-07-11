@@ -2,7 +2,7 @@ import type { Decimal } from "@prisma/client/runtime/library";
 
 // ─── Zone Classification ───────────────────────────────────────────────────
 
-export type ZoneType = "INTRA_ZONE" | "INTER_ZONE";
+export type ZoneType = "INTRA_ZONE" | "INTER_ZONE" | "DISTANCE_BASED";
 
 // ─── Service Input ──────────────────────────────────────────────────────────
 
@@ -11,6 +11,10 @@ export interface CalculatePriceInput {
   dropAreaId?: string;
   pickupPincode?: string;
   dropPincode?: string;
+  pickupLatitude: number;
+  pickupLongitude: number;
+  dropLatitude: number;
+  dropLongitude: number;
   length: number;
   width: number;
   height: number;
@@ -23,12 +27,12 @@ export interface CalculatePriceInput {
 
 /** Exact calculation values used for persistence and internal business logic. */
 export interface PricingCalculation {
-  pickupZone: {
+  pickupZone?: {
     id: string;
     name: string;
     code: string;
   };
-  dropZone: {
+  dropZone?: {
     id: string;
     name: string;
     code: string;
@@ -40,12 +44,14 @@ export interface PricingCalculation {
   basePrice: Decimal;
   codCharge: Decimal;
   finalPrice: Decimal;
+  distanceKm?: Decimal;
+  estimatedDuration?: number;
 }
 
 /** Number-shaped pricing data exposed in HTTP quote responses. */
 export interface PricingBreakdown {
-  pickupZone: PricingCalculation["pickupZone"];
-  dropZone: PricingCalculation["dropZone"];
+  pickupZone?: { id: string; name: string; code: string };
+  dropZone?: { id: string; name: string; code: string };
   zoneType: ZoneType;
   actualWeight: number;
   volumetricWeight: number;
@@ -53,6 +59,8 @@ export interface PricingBreakdown {
   basePrice: number;
   codCharge: number;
   finalPrice: number;
+  distanceKm?: number;
+  estimatedDuration?: number;
 }
 
 // ─── Repository Types ───────────────────────────────────────────────────────

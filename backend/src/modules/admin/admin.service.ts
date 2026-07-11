@@ -158,6 +158,7 @@ export const adminService = {
         totalOrders,
         todaysOrders,
         deliveredOrders,
+        delivered: deliveredOrders,
         pendingOrders,
         inTransit,
         failedDeliveries,

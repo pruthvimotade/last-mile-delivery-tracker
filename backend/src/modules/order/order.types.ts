@@ -43,8 +43,10 @@ export interface ListOrdersQuery {
 export interface OrderCreateData {
   orderNumber: string;
   customerId: string;
-  pickupAreaId: string;
-  dropAreaId: string;
+  pickupAreaId?: string | null;
+  dropAreaId?: string | null;
+  distanceKm?: Decimal | null;
+  estimatedDuration?: number | null;
   pickupAddress: string;
   pickupAddressLine2?: string;
   pickupContact: string;

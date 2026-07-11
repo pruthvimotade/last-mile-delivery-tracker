@@ -98,7 +98,7 @@ describe("pricingService.calculate", () => {
         length: 10, width: 10, height: 10,
         actualWeight: 5,
         orderType: "B2B",
-        paymentType: "PREPAID",
+        paymentType: "PREPAID", pickupLatitude: 0, pickupLongitude: 0, dropLatitude: 0, dropLongitude: 0,
       });
 
       expect(result.zoneType).toBe("INTRA_ZONE");
@@ -123,7 +123,7 @@ describe("pricingService.calculate", () => {
         length: 10, width: 10, height: 10,
         actualWeight: 5,
         orderType: "B2B",
-        paymentType: "PREPAID",
+        paymentType: "PREPAID", pickupLatitude: 0, pickupLongitude: 0, dropLatitude: 0, dropLongitude: 0,
       });
 
       expect(result.zoneType).toBe("INTER_ZONE");
@@ -149,7 +149,7 @@ describe("pricingService.calculate", () => {
         length: 20, width: 20, height: 20,
         actualWeight: 2,
         orderType: "B2C",
-        paymentType: "PREPAID",
+        paymentType: "PREPAID", pickupLatitude: 0, pickupLongitude: 0, dropLatitude: 0, dropLongitude: 0,
       });
 
       expect(result.zoneType).toBe("INTRA_ZONE");
@@ -179,7 +179,7 @@ describe("pricingService.calculate", () => {
         length: 10, width: 10, height: 10,
         actualWeight: 3,
         orderType: "B2C",
-        paymentType: "PREPAID",
+        paymentType: "PREPAID", pickupLatitude: 0, pickupLongitude: 0, dropLatitude: 0, dropLongitude: 0,
       });
 
       expect(result.zoneType).toBe("INTER_ZONE");
@@ -209,7 +209,7 @@ describe("pricingService.calculate", () => {
         length: 10, width: 10, height: 10,
         actualWeight: 2,
         orderType: "B2B",
-        paymentType: "COD",
+        paymentType: "COD", pickupLatitude: 0, pickupLongitude: 0, dropLatitude: 0, dropLongitude: 0,
       });
 
       // base=80, per_unit=10×2=20 → subtotal=100, COD=25 → final=125
@@ -229,7 +229,7 @@ describe("pricingService.calculate", () => {
         length: 10, width: 10, height: 10,
         actualWeight: 4,
         orderType: "B2C",
-        paymentType: "COD",
+        paymentType: "COD", pickupLatitude: 0, pickupLongitude: 0, dropLatitude: 0, dropLongitude: 0,
       });
 
       // base=120, per_unit=15×4=60 → subtotal=180, COD=40 → final=220
@@ -255,7 +255,7 @@ describe("pricingService.calculate", () => {
         length: 100, width: 50, height: 50,
         actualWeight: 0.5,
         orderType: "B2B",
-        paymentType: "PREPAID",
+        paymentType: "PREPAID", pickupLatitude: 0, pickupLongitude: 0, dropLatitude: 0, dropLongitude: 0,
       });
 
       expect(result.volumetricWeight).toBeCloseTo(50, 2);
@@ -283,7 +283,7 @@ describe("pricingService.calculate", () => {
         length: 10, width: 10, height: 10,
         actualWeight: 10,
         orderType: "B2B",
-        paymentType: "PREPAID",
+        paymentType: "PREPAID", pickupLatitude: 0, pickupLongitude: 0, dropLatitude: 0, dropLongitude: 0,
       });
 
       expect(result.volumetricWeight).toBeCloseTo(0.2, 2);
@@ -307,7 +307,7 @@ describe("pricingService.calculate", () => {
           length: 10, width: 10, height: 10,
           actualWeight: 1,
           orderType: "B2B",
-          paymentType: "PREPAID",
+          paymentType: "PREPAID", pickupLatitude: 0, pickupLongitude: 0, dropLatitude: 0, dropLongitude: 0,
         }),
       ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("Pickup area") });
     });
@@ -324,7 +324,7 @@ describe("pricingService.calculate", () => {
           length: 10, width: 10, height: 10,
           actualWeight: 1,
           orderType: "B2C",
-          paymentType: "COD",
+          paymentType: "COD", pickupLatitude: 0, pickupLongitude: 0, dropLatitude: 0, dropLongitude: 0,
         }),
       ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("Drop area") });
     });
@@ -342,7 +342,7 @@ describe("pricingService.calculate", () => {
           length: 10, width: 10, height: 10,
           actualWeight: 1,
           orderType: "B2B",
-          paymentType: "PREPAID",
+          paymentType: "PREPAID", pickupLatitude: 0, pickupLongitude: 0, dropLatitude: 0, dropLongitude: 0,
         }),
       ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("rate card") });
     });

@@ -83,8 +83,8 @@ export const adminController = {
   // Analytics
   async getAnalytics(req: Request, res: Response) {
     const input = validation.getAnalyticsQuerySchema.parse(req.query);
-    const stats = await adminService.getAnalytics(input.dateRange || "today");
-    res.json({ success: true, data: { stats } });
+    const analytics = await adminService.getAnalytics(input.dateRange || "today");
+    res.json({ success: true, data: analytics });
   },
 
   // Tracking Override

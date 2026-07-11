@@ -45,6 +45,10 @@ export const orderService = {
       pickupPincode: input.pickupPincode,
       dropAreaId: input.dropAreaId,
       dropPincode: input.dropPincode,
+      pickupLatitude: input.pickupLatitude,
+      pickupLongitude: input.pickupLongitude,
+      dropLatitude: input.dropLatitude,
+      dropLongitude: input.dropLongitude,
       length: input.length,
       width: input.width,
       height: input.height,
@@ -63,35 +67,28 @@ export const orderService = {
    */
   async create(input: CreateOrderInput, customerId: string) {
     // Resolve area by pincode if areaId not provided
-    let pickupAreaId = input.pickupAreaId;
-    let dropAreaId = input.dropAreaId;
+    let pickupAreaId = input.pickupAreaId || null;
+    let dropAreaId = input.dropAreaId || null;
 
     if (!pickupAreaId && input.pickupPincode) {
       const area = await pricingService.resolveAreaByPincode(input.pickupPincode);
-      if (!area) {
-        throw ApiError.badRequest(`Sorry, we currently do not provide delivery services to the pickup location (Pincode: ${input.pickupPincode}).`);
-      }
-      pickupAreaId = area.id;
+      if (area) pickupAreaId = area.id;
     }
     if (!dropAreaId && input.dropPincode) {
       const area = await pricingService.resolveAreaByPincode(input.dropPincode);
-      if (!area) {
-        throw ApiError.badRequest(`Sorry, we currently do not provide delivery services to the drop location (Pincode: ${input.dropPincode}).`);
-      }
-      dropAreaId = area.id;
-    }
-
-    if (!pickupAreaId) {
-      throw ApiError.badRequest("pickupAreaId or pickupPincode is required");
-    }
-    if (!dropAreaId) {
-      throw ApiError.badRequest("dropAreaId or dropPincode is required");
+      if (area) dropAreaId = area.id;
     }
 
     // ── 1. Server-side pricing ──────────────────────────────────────────
     const pricing = await pricingService.calculateForOrder({
-      pickupAreaId,
-      dropAreaId,
+      pickupAreaId: pickupAreaId || undefined,
+      dropAreaId: dropAreaId || undefined,
+      pickupPincode: input.pickupPincode,
+      dropPincode: input.dropPincode,
+      pickupLatitude: input.pickupLatitude,
+      pickupLongitude: input.pickupLongitude,
+      dropLatitude: input.dropLatitude,
+      dropLongitude: input.dropLongitude,
       length: input.length,
       width: input.width,
       height: input.height,
@@ -108,6 +105,8 @@ export const orderService = {
       customerId,
       pickupAreaId,
       dropAreaId,
+      distanceKm: pricing.distanceKm,
+      estimatedDuration: pricing.estimatedDuration,
       pickupAddress: input.pickupAddress,
       pickupAddressLine2: input.pickupAddressLine2,
       pickupContact: input.pickupContact,
@@ -140,6 +139,13 @@ export const orderService = {
 
     // Fire-and-forget notification
     void notificationService.sendOrderCreated(order.id);
+
+    // Fire-and-forget auto assignment
+    import("../assignment").then(({ assignmentService }) => {
+      assignmentService.autoAssign(order.id, "SYSTEM").catch((err: any) => {
+        logger.warn({ orderId: order.id, err: err.message }, "Auto-assignment failed during order creation");
+      });
+    });
 
     return order;
   },

@@ -15,6 +15,10 @@ export const calculatePriceSchema = z.object({
   dropPincode: z
     .string()
     .optional(),
+  pickupLatitude: z.number({ required_error: "Pickup latitude is required" }),
+  pickupLongitude: z.number({ required_error: "Pickup longitude is required" }),
+  dropLatitude: z.number({ required_error: "Drop latitude is required" }),
+  dropLongitude: z.number({ required_error: "Drop longitude is required" }),
   length: z
     .number({ required_error: "length is required" })
     .positive("length must be positive"),

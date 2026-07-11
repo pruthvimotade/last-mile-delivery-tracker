@@ -54,8 +54,8 @@ export function AssignedOrdersTable({ orders, agentId, onViewDetails, onUpdateSt
               <TableRow key={order.id}>
                 <TableCell className="font-medium">{order.orderNumber}</TableCell>
                 <TableCell>{order.customer.name}</TableCell>
-                <TableCell>{order.pickupArea.name}</TableCell>
-                <TableCell>{order.dropArea.name}</TableCell>
+                <TableCell>{order.pickupArea?.name || 'N/A'}</TableCell>
+                <TableCell>{order.dropArea?.name || 'N/A'}</TableCell>
                 <TableCell>
                   <Badge variant={isFinished ? "secondary" : "default"}>
                     {order.status.replace(/_/g, " ")}
