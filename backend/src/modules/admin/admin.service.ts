@@ -43,7 +43,12 @@ export const adminService = {
   async getAgents() {
     return prisma.user.findMany({
       where: { role: 'AGENT' },
-      include: { agentStatus: true },
+      include: { 
+        agentStatus: true,
+        _count: {
+          select: { agentAssignments: true }
+        }
+      },
     });
   },
   async updateAgentStatus(id: string, status: any) {

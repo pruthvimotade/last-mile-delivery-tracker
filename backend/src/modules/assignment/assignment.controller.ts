@@ -65,3 +65,18 @@ export async function reassign(req: Request, res: Response): Promise<void> {
     data: assignment,
   });
 }
+
+/**
+ * GET /api/v1/assignments/candidates/:orderId
+ *
+ * Retrieve scored agent candidates for manual assignment modal.
+ */
+export async function getCandidates(req: Request, res: Response): Promise<void> {
+  const { orderId } = req.params as unknown as OrderIdParam;
+  const candidates = await assignmentService.getCandidates(orderId);
+
+  res.status(200).json({
+    success: true,
+    data: candidates,
+  });
+}

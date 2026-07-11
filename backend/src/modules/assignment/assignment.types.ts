@@ -13,6 +13,9 @@ export interface AgentCandidate {
   latitude: Decimal | null;
   longitude: Decimal | null;
   lastSeenAt: Date | null;
+  rating?: number;
+  acceptanceRate?: number;
+  vehicleType?: string;
 }
 
 // ─── Order for Assignment (from repository) ─────────────────────────────────
@@ -41,7 +44,12 @@ export interface ScoredAgent {
   availabilityScore: number;
   capacityScore: number;
   idleTimeScore: number;
+  activeDeliveriesScore?: number;
+  ratingScore?: number;
+  acceptanceRateScore?: number;
+  vehicleSuitabilityScore?: number;
   totalScore: number;
+  distanceKm?: number;
 }
 
 // ─── Service Input ──────────────────────────────────────────────────────────

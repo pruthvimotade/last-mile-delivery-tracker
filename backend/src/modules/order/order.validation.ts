@@ -147,6 +147,8 @@ export const listOrdersQuerySchema = z.object({
       "PENDING",
       "CONFIRMED",
       "ASSIGNED",
+      "PICKUP_ASSIGNED",
+      "ARRIVED_AT_PICKUP",
       "PICKED_UP",
       "IN_TRANSIT",
       "OUT_FOR_DELIVERY",
@@ -163,6 +165,9 @@ export const listOrdersQuerySchema = z.object({
   paymentType: z.enum(["PREPAID", "COD"]).optional(),
   dateFrom: z.string().datetime().optional(),
   dateTo: z.string().datetime().optional(),
+  search: z.string().optional(),
+  sortBy: z.string().optional(),
+  sortOrder: z.enum(["asc", "desc"]).optional(),
 });
 
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;

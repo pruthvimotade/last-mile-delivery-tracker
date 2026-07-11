@@ -34,6 +34,10 @@ async function main() {
   console.log('✅ Created 1 Admin');
 
   // 2. Create Delivery Agents
+  const agentRatings = [4.80, 4.20, 4.90, 3.80, 4.50];
+  const agentAcceptanceRates = [95.00, 80.00, 98.00, 70.00, 90.00];
+  const agentVehicles = ['BIKE', 'VAN', 'TRUCK', 'BIKE', 'VAN'];
+
   const agents = [];
   for (let i = 0; i < 5; i++) {
     const agent = await prisma.user.create({
@@ -49,6 +53,9 @@ async function main() {
             capacity: 10,
             latitude: 19.0760 + (i * 0.01), // Around Mumbai
             longitude: 72.8777 + (i * 0.01),
+            rating: agentRatings[i],
+            acceptanceRate: agentAcceptanceRates[i],
+            vehicleType: agentVehicles[i],
           },
         },
       },

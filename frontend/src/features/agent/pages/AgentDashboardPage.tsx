@@ -18,6 +18,7 @@ export function AgentDashboardPage() {
   const [selectedOrder, setSelectedOrder] = useState<OrderWithTracking | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"assigned" | "active" | "completed">("assigned");
 
   const { data: orders, isLoading, isError, error } = useQuery({
     queryKey: ["agentOrders", agentId],
@@ -35,6 +36,19 @@ export function AgentDashboardPage() {
     setSelectedOrder(order);
     setDialogOpen(true);
   };
+
+  const filteredOrders = (orders || []).filter((order) => {
+    if (activeTab === "assigned") {
+      return order.status === "ASSIGNED";
+    }
+    if (activeTab === "active") {
+      return ["PICKUP_ASSIGNED", "ARRIVED_AT_PICKUP", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY"].includes(order.status);
+    }
+    if (activeTab === "completed") {
+      return ["DELIVERED", "FAILED", "CANCELLED"].includes(order.status);
+    }
+    return true;
+  });
 
   if (isLoading) {
     return (
@@ -78,9 +92,40 @@ export function AgentDashboardPage() {
       <AgentStatsCards orders={orders || []} />
 
       <div>
-        <h2 className="text-xl font-bold tracking-tight mb-4">Assigned Orders</h2>
+        <div className="flex border-b border-border space-x-6 mb-6">
+          <button
+            onClick={() => setActiveTab("assigned")}
+            className={`pb-2 text-sm font-semibold border-b-2 transition-all ${
+              activeTab === "assigned"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Assigned Orders ({orders?.filter(o => o.status === "ASSIGNED").length || 0})
+          </button>
+          <button
+            onClick={() => setActiveTab("active")}
+            className={`pb-2 text-sm font-semibold border-b-2 transition-all ${
+              activeTab === "active"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Active Deliveries ({orders?.filter(o => ["PICKUP_ASSIGNED", "ARRIVED_AT_PICKUP", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY"].includes(o.status)).length || 0})
+          </button>
+          <button
+            onClick={() => setActiveTab("completed")}
+            className={`pb-2 text-sm font-semibold border-b-2 transition-all ${
+              activeTab === "completed"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Completed ({orders?.filter(o => ["DELIVERED", "FAILED", "CANCELLED"].includes(o.status)).length || 0})
+          </button>
+        </div>
         <AssignedOrdersTable 
-          orders={orders || []} 
+          orders={filteredOrders} 
           agentId={agentId!} 
           onViewDetails={handleViewDetails}
           onUpdateStatus={handleUpdateStatus}

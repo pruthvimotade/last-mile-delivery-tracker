@@ -5,6 +5,7 @@ import { RecentOrdersCard } from "../dashboard/RecentOrdersCard";
 import { RecentAssignmentsCard } from "../dashboard/RecentAssignmentsCard";
 import { RecentTrackingCard } from "../dashboard/RecentTrackingCard";
 import { QuickActionsCard } from "../dashboard/QuickActionsCard";
+import { AvailableAgentsCard } from "../dashboard/AvailableAgentsCard";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { Activity } from "lucide-react";
 
@@ -61,6 +62,7 @@ export function AdminDashboardPage() {
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         <RecentOrdersCard orders={data.recentOrders} />
         <RecentAssignmentsCard assignments={data.recentAssignments} />
+        <AvailableAgentsCard />
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">

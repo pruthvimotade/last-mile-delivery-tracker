@@ -36,6 +36,15 @@ export interface ListOrdersQuery {
   limit: number;
   status?: OrderStatus;
   customerId?: string;
+  agentId?: string;
+  zoneId?: string;
+  orderType?: string;
+  paymentType?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  search?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }
 
 // ─── Repository Types ───────────────────────────────────────────────────────
@@ -89,6 +98,11 @@ export interface OrderSummary {
   billableWeight: Decimal;
   createdAt: Date;
   updatedAt: Date;
+  pickupAddress?: string;
+  dropAddress?: string;
+  distanceKm?: Decimal | null;
+  customer?: { id: string; name: string; phone: string | null };
+  assignments?: any[];
 }
 
 export interface PaginatedOrders {

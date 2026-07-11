@@ -28,6 +28,9 @@ export function RecentAssignmentsCard({ assignments }: RecentAssignmentsCardProp
                   <p className="text-sm text-muted-foreground">
                     Assigned to <span className="text-foreground font-medium">{assignment.order.orderNumber}</span>
                   </p>
+                  <p className="text-xs text-muted-foreground">
+                    Score: <span className="text-foreground font-medium">{assignment.assignmentScore !== null && assignment.assignmentScore !== undefined ? Number(assignment.assignmentScore).toFixed(1) : "N/A"}</span>
+                  </p>
                 </div>
                 <div className="text-xs text-muted-foreground whitespace-nowrap">
                   {new Date(assignment.assignedAt || 0).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

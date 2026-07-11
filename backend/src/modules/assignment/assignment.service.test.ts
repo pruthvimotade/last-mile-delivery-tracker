@@ -34,6 +34,20 @@ vi.mock("../notification", () => ({
   },
 }));
 
+vi.mock("../../lib/prisma", () => ({
+  prisma: {
+    order: {
+      findUnique: vi.fn().mockResolvedValue({
+        id: "ord_1",
+        actualWeight: 5,
+        lengthCm: 20,
+        widthCm: 20,
+        heightCm: 20,
+      }),
+    },
+  },
+}));
+
 import { assignmentService } from "./assignment.service";
 import { assignmentRepository } from "./assignment.repository";
 import type { AgentCandidate } from "./assignment.types";
@@ -73,9 +87,20 @@ function makeAgent(
     activeOrders: number;
     availability: string;
     lastSeenMinutesAgo: number | null;
+    rating: number;
+    acceptanceRate: number;
+    vehicleType: string;
   }> = {},
 ): AgentCandidate {
-  const { capacity = 5, activeOrders = 0, availability = "ONLINE", lastSeenMinutesAgo = 10 } = options;
+  const {
+    capacity = 5,
+    activeOrders = 0,
+    availability = "ONLINE",
+    lastSeenMinutesAgo = 10,
+    rating = 5.0,
+    acceptanceRate = 100,
+    vehicleType = "BIKE",
+  } = options;
 
   return {
     userId: id,
@@ -91,6 +116,9 @@ function makeAgent(
       lastSeenMinutesAgo !== null
         ? new Date(Date.now() - lastSeenMinutesAgo * 60_000)
         : null,
+    rating: rating,
+    acceptanceRate: acceptanceRate,
+    vehicleType,
   };
 }
 
@@ -199,15 +227,15 @@ describe("assignmentService.autoAssign — scoring engine", () => {
     });
   });
 
-  describe("Idle time tiebreaker", () => {
-    it("prefers the agent who has been idle longer when distance is equal", async () => {
+  describe("Weighted rating and acceptance rate tiebreaker", () => {
+    it("prefers the agent who has a higher rating when distance is equal", async () => {
       /**
        * Both agents are at exactly the same location → same distance score.
-       * Agent A was last seen 5 min ago (less idle).
-       * Agent B was last seen 90 min ago (more idle) → should win.
+       * Agent A has rating 3.5.
+       * Agent B has rating 4.9 → should win.
        */
-      const agentA = makeAgent("agent-a", 18.94, 72.82, { lastSeenMinutesAgo: 5 });
-      const agentB = makeAgent("agent-b", 18.94, 72.82, { lastSeenMinutesAgo: 90 });
+      const agentA = makeAgent("agent-a", 18.94, 72.82, { rating: 3.5 });
+      const agentB = makeAgent("agent-b", 18.94, 72.82, { rating: 4.9 });
 
       vi.mocked(assignmentRepository.findAvailableAgents).mockResolvedValueOnce([agentA, agentB]);
       mockCreateAssignment("agent-b");
@@ -219,14 +247,14 @@ describe("assignmentService.autoAssign — scoring engine", () => {
       );
     });
 
-    it("agent with no lastSeenAt gets maximum idle score (treated as never active)", async () => {
+    it("prefers the agent who has a higher acceptance rate when distance and rating are equal", async () => {
       /**
-       * Agent A was last seen 30 min ago.
-       * Agent B has null lastSeenAt → treated as "maximum idle" → higher score.
-       * Both at same distance. Agent B should win.
+       * Both agents at same distance and rating.
+       * Agent A has acceptance rate 80%.
+       * Agent B has acceptance rate 95% → should win.
        */
-      const agentA = makeAgent("agent-a", 18.94, 72.82, { lastSeenMinutesAgo: 30 });
-      const agentB = makeAgent("agent-b", 18.94, 72.82, { lastSeenMinutesAgo: null });
+      const agentA = makeAgent("agent-a", 18.94, 72.82, { rating: 4.5, acceptanceRate: 80 });
+      const agentB = makeAgent("agent-b", 18.94, 72.82, { rating: 4.5, acceptanceRate: 95 });
 
       vi.mocked(assignmentRepository.findAvailableAgents).mockResolvedValueOnce([agentA, agentB]);
       mockCreateAssignment("agent-b");

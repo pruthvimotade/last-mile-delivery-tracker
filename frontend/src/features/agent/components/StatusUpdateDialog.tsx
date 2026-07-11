@@ -15,9 +15,11 @@ interface StatusUpdateDialogProps {
 // Map of valid next states based on backend rules
 const VALID_TRANSITIONS: Partial<Record<OrderStatus, OrderStatus[]>> = {
   PENDING: ["ASSIGNED"],
-  ASSIGNED: ["PICKED_UP"],
+  ASSIGNED: ["PICKUP_ASSIGNED", "PICKED_UP"],
+  PICKUP_ASSIGNED: ["ARRIVED_AT_PICKUP", "PICKED_UP", "FAILED"],
+  ARRIVED_AT_PICKUP: ["PICKED_UP", "FAILED"],
   PICKED_UP: ["IN_TRANSIT"],
-  IN_TRANSIT: ["OUT_FOR_DELIVERY"],
+  IN_TRANSIT: ["OUT_FOR_DELIVERY", "DELIVERED", "FAILED"],
   OUT_FOR_DELIVERY: ["DELIVERED", "FAILED"],
 };
 

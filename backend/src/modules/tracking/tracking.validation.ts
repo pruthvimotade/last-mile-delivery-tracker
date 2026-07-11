@@ -18,6 +18,8 @@ export const updateStatusSchema = z.object({
       "PENDING",
       "CONFIRMED",
       "ASSIGNED",
+      "PICKUP_ASSIGNED",
+      "ARRIVED_AT_PICKUP",
       "PICKED_UP",
       "IN_TRANSIT",
       "OUT_FOR_DELIVERY",

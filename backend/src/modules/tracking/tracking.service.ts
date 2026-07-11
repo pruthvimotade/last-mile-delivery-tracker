@@ -104,8 +104,18 @@ export const trackingService = {
         to: nextStatus,
         eventId: event.id,
       },
-      "Order status updated",
+      "Status Changed",
     );
+
+    if (nextStatus === "DELIVERED") {
+      logger.info(
+        {
+          orderId,
+          orderNumber: order.orderNumber,
+        },
+        "Delivery Completed",
+      );
+    }
 
     const NOTIFY_ON = ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED"];
     if (NOTIFY_ON.includes(nextStatus)) {

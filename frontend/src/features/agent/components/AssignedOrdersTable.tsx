@@ -1,8 +1,10 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../../components/ui/table";
 import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
-import { Eye, Edit } from "lucide-react";
-import type { OrderWithTracking } from "../../tracking/api/trackingApi";
+import { Eye, Loader2, Package } from "lucide-react";
+import type { OrderWithTracking, OrderStatus } from "../../tracking/api/trackingApi";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { agentApi } from "../api/agentApi";
 
 interface AssignedOrdersTableProps {
   orders: OrderWithTracking[];
@@ -12,6 +14,36 @@ interface AssignedOrdersTableProps {
 }
 
 export function AssignedOrdersTable({ orders, agentId, onViewDetails, onUpdateStatus }: AssignedOrdersTableProps) {
+  const queryClient = useQueryClient();
+
+  const mutation = useMutation({
+    mutationFn: ({ orderId, status, desc }: { orderId: string; status: OrderStatus; desc: string }) => {
+      return agentApi.updateOrderStatus(orderId, status, desc);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agentOrders"] });
+    },
+  });
+
+  const getContextAction = (status: OrderStatus) => {
+    switch (status) {
+      case "ASSIGNED":
+        return { label: "Accept Assignment", nextStatus: "PICKUP_ASSIGNED" as OrderStatus, desc: "Agent accepted assignment" };
+      case "PICKUP_ASSIGNED":
+        return { label: "Arrived at Pickup", nextStatus: "ARRIVED_AT_PICKUP" as OrderStatus, desc: "Agent arrived at pickup location" };
+      case "ARRIVED_AT_PICKUP":
+        return { label: "Package Picked Up", nextStatus: "PICKED_UP" as OrderStatus, desc: "Package picked up by agent" };
+      case "PICKED_UP":
+        return { label: "Start Delivery", nextStatus: "IN_TRANSIT" as OrderStatus, desc: "Delivery started" };
+      case "IN_TRANSIT":
+        return { label: "Out For Delivery", nextStatus: "OUT_FOR_DELIVERY" as OrderStatus, desc: "Order is out for delivery" };
+      case "OUT_FOR_DELIVERY":
+        return { label: "Delivered Successfully", nextStatus: "DELIVERED" as OrderStatus, desc: "Delivered successfully" };
+      default:
+        return null;
+    }
+  };
+
   if (orders.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center border rounded-md bg-muted/20">
@@ -33,10 +65,9 @@ export function AssignedOrdersTable({ orders, agentId, onViewDetails, onUpdateSt
           <TableRow>
             <TableHead>Order Number</TableHead>
             <TableHead>Customer</TableHead>
-            <TableHead>Pickup Area</TableHead>
-            <TableHead>Drop Area</TableHead>
+            <TableHead>Pickup / Drop Address</TableHead>
+            <TableHead>Distance / Weight</TableHead>
             <TableHead>Status</TableHead>
-            <TableHead>Score</TableHead>
             <TableHead>Assigned Time</TableHead>
             <TableHead className="text-right">Actions</TableHead>
           </TableRow>
@@ -44,39 +75,61 @@ export function AssignedOrdersTable({ orders, agentId, onViewDetails, onUpdateSt
         <TableBody>
           {orders.map((order) => {
             // Find the specific assignment record for this agent
-            const assignment = order.assignments?.find(a => a.agent.id === agentId);
+            const assignment = order.assignments?.find(a => 
+              a.agent.id === agentId && 
+              ["ACCEPTED", "COMPLETED", "CANCELLED"].includes(a.status)
+            );
             const assignedTime = assignment ? new Date((assignment as any).assignedAt || order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "N/A";
             const score = assignment ? Number((assignment as any).assignmentScore || 0).toFixed(1) : "N/A";
             
             const isFinished = order.status === "DELIVERED" || order.status === "FAILED" || order.status === "CANCELLED";
+            const actionInfo = getContextAction(order.status as OrderStatus);
+            const isPending = mutation.isPending && mutation.variables?.orderId === order.id;
 
             return (
               <TableRow key={order.id}>
                 <TableCell className="font-medium">{order.orderNumber}</TableCell>
-                <TableCell>{order.customer.name}</TableCell>
-                <TableCell>{order.pickupArea?.name || 'N/A'}</TableCell>
-                <TableCell>{order.dropArea?.name || 'N/A'}</TableCell>
+                <TableCell>
+                  <div className="font-semibold">{order.customer.name}</div>
+                  <div className="text-xs text-muted-foreground">{order.customer.phone || "No phone"}</div>
+                </TableCell>
+                <TableCell className="max-w-[220px]">
+                  <div className="truncate text-xs" title={order.pickupAddress}>
+                    <span className="font-medium text-primary">Pickup:</span> {order.pickupAddress}
+                  </div>
+                  <div className="truncate text-xs text-muted-foreground mt-0.5" title={order.dropAddress}>
+                    <span className="font-medium text-emerald-600">Drop:</span> {order.dropAddress}
+                  </div>
+                </TableCell>
+                <TableCell className="text-xs">
+                  <div>{order.distanceKm !== null && order.distanceKm !== undefined ? `${Number(order.distanceKm).toFixed(1)} km` : "N/A"}</div>
+                  <div className="text-muted-foreground mt-0.5">{order.actualWeight !== null && order.actualWeight !== undefined ? `${Number(order.actualWeight).toFixed(1)} kg` : "N/A"}</div>
+                </TableCell>
                 <TableCell>
                   <Badge variant={isFinished ? "secondary" : "default"}>
                     {order.status.replace(/_/g, " ")}
                   </Badge>
                 </TableCell>
-                <TableCell>{score}</TableCell>
-                <TableCell>{assignedTime}</TableCell>
+                <TableCell>
+                  <div>{assignedTime}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">Score: {score}</div>
+                </TableCell>
                 <TableCell className="text-right space-x-2">
                   <Button variant="outline" size="sm" onClick={() => onViewDetails(order)}>
                     <Eye className="h-4 w-4 mr-1" />
                     View
                   </Button>
-                  <Button 
-                    variant="secondary" 
-                    size="sm" 
-                    onClick={() => onUpdateStatus(order)}
-                    disabled={isFinished}
-                  >
-                    <Edit className="h-4 w-4 mr-1" />
-                    Update
-                  </Button>
+                  {actionInfo && (
+                    <Button 
+                      variant="default" 
+                      size="sm" 
+                      onClick={() => mutation.mutate({ orderId: order.id, status: actionInfo.nextStatus, desc: actionInfo.desc })}
+                      disabled={isPending}
+                    >
+                      {isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+                      {actionInfo.label}
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             );
@@ -86,6 +139,3 @@ export function AssignedOrdersTable({ orders, agentId, onViewDetails, onUpdateSt
     </div>
   );
 }
-
-// Ensure the icon is imported for the empty state
-import { Package } from "lucide-react";

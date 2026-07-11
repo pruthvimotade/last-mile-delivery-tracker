@@ -21,6 +21,7 @@ export function TrackingProgressBar({ status }: TrackingProgressBarProps) {
   
   if (currentIndex === -1) {
     if (status === "CONFIRMED") currentIndex = 0;
+    else if (status === "PICKUP_ASSIGNED" || status === "ARRIVED_AT_PICKUP") currentIndex = 1;
     else if (status === "FAILED" || status === "CANCELLED" || status === "RETURNED") {
       currentIndex = -1; // Specific handling below
     }

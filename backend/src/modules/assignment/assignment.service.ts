@@ -12,10 +12,11 @@ import type {
 // ─── Scoring Constants ──────────────────────────────────────────────────────
 
 const WEIGHTS = {
-  DISTANCE: 0.30,
-  AVAILABILITY: 0.25,
-  CAPACITY: 0.25,
-  IDLE_TIME: 0.20,
+  DISTANCE: 0.40,
+  ACTIVE_DELIVERIES: 0.25,
+  RATING: 0.20,
+  ACCEPTANCE_RATE: 0.10,
+  VEHICLE_SUITABILITY: 0.05,
 } as const;
 
 /** Maximum distance (in km) beyond which distance score is 0 */
@@ -52,12 +53,15 @@ function scoreAgent(
   agent: AgentCandidate,
   pickupLat: number,
   pickupLng: number,
+  orderWeight = 0,
+  orderVolume = 0,
 ): ScoredAgent {
   // ── Distance Score (0–100) ─────────────────────────────────────────────
   // Closer agents score higher. If no lat/lng on the agent, score 0.
   let distanceScore = 0;
+  let dist = 0;
   if (agent.latitude !== null && agent.longitude !== null) {
-    const dist = haversineKm(
+    dist = haversineKm(
       Number(agent.latitude),
       Number(agent.longitude),
       pickupLat,
@@ -66,30 +70,54 @@ function scoreAgent(
     distanceScore = Math.max(0, 100 * (1 - dist / MAX_DISTANCE_KM));
   }
 
-  // ── Availability Score (0 or 100) ──────────────────────────────────────
-  const availabilityScore = agent.availability === "ONLINE" ? 100 : 0;
+  // ── Active Deliveries Score (0–100) ────────────────────────────────────
+  // Less active is better.
+  const activeDeliveriesScore = agent.capacity > 0 
+    ? Math.max(0, (1 - agent.activeOrders / agent.capacity) * 100) 
+    : 100;
 
-  // ── Capacity Score (0–100) ─────────────────────────────────────────────
-  // Agents with more remaining capacity score higher.
-  const remaining = Math.max(0, agent.capacity - agent.activeOrders);
-  const capacityScore = agent.capacity > 0 ? (remaining / agent.capacity) * 100 : 0;
+  // ── Agent Rating Score (0–100) ─────────────────────────────────────────
+  const ratingScore = ((agent.rating ?? 5.0) / 5.0) * 100;
 
-  // ── Idle Time Score (0–100) ────────────────────────────────────────────
-  // Agents idle for longer score higher (fairer distribution).
-  // If never seen, they get max idle score.
-  let idleTimeScore = 100;
-  if (agent.lastSeenAt) {
-    const idleMinutes = (Date.now() - agent.lastSeenAt.getTime()) / 60_000;
-    // Cap at 120 minutes for full score
-    idleTimeScore = Math.min(100, (idleMinutes / 120) * 100);
+  // ── Acceptance Rate Score (0–100) ──────────────────────────────────────
+  const acceptanceRateScore = agent.acceptanceRate ?? 100.0;
+
+  // ── Vehicle Suitability Score (0–100) ──────────────────────────────────
+  const vehicle = (agent.vehicleType || "BIKE").toUpperCase();
+  let vehicleSuitabilityScore = 100;
+  if (orderWeight > 20 || orderVolume > 50000) {
+    // Heavy / Large Package
+    if (vehicle === "TRUCK") vehicleSuitabilityScore = 100;
+    else if (vehicle === "VAN") vehicleSuitabilityScore = 80;
+    else vehicleSuitabilityScore = 10;
+  } else if (orderWeight > 5 || orderVolume > 10000) {
+    // Medium Package
+    if (vehicle === "VAN") vehicleSuitabilityScore = 100;
+    else if (vehicle === "TRUCK") vehicleSuitabilityScore = 70;
+    else vehicleSuitabilityScore = 40;
+  } else {
+    // Small / Light Package
+    if (vehicle === "BIKE") vehicleSuitabilityScore = 100;
+    else if (vehicle === "VAN") vehicleSuitabilityScore = 80;
+    else vehicleSuitabilityScore = 50;
   }
 
   // ── Weighted Total ─────────────────────────────────────────────────────
   const totalScore =
     distanceScore * WEIGHTS.DISTANCE +
-    availabilityScore * WEIGHTS.AVAILABILITY +
-    capacityScore * WEIGHTS.CAPACITY +
-    idleTimeScore * WEIGHTS.IDLE_TIME;
+    activeDeliveriesScore * WEIGHTS.ACTIVE_DELIVERIES +
+    ratingScore * WEIGHTS.RATING +
+    acceptanceRateScore * WEIGHTS.ACCEPTANCE_RATE +
+    vehicleSuitabilityScore * WEIGHTS.VEHICLE_SUITABILITY;
+
+  // Backward compatibility:
+  const availabilityScore = agent.availability === "ONLINE" ? 100 : 0;
+  const capacityScore = agent.capacity > 0 ? ((agent.capacity - agent.activeOrders) / agent.capacity) * 100 : 0;
+  let idleTimeScore = 100;
+  if (agent.lastSeenAt) {
+    const idleMinutes = (Date.now() - agent.lastSeenAt.getTime()) / 60_000;
+    idleTimeScore = Math.min(100, (idleMinutes / 120) * 100);
+  }
 
   return {
     agent,
@@ -97,11 +125,18 @@ function scoreAgent(
     availabilityScore: +availabilityScore.toFixed(2),
     capacityScore: +capacityScore.toFixed(2),
     idleTimeScore: +idleTimeScore.toFixed(2),
+    activeDeliveriesScore: +activeDeliveriesScore.toFixed(2),
+    ratingScore: +ratingScore.toFixed(2),
+    acceptanceRateScore: +acceptanceRateScore.toFixed(2),
+    vehicleSuitabilityScore: +vehicleSuitabilityScore.toFixed(2),
     totalScore: +totalScore.toFixed(2),
+    distanceKm: +dist.toFixed(2),
   };
 }
 
 // ─── Service ────────────────────────────────────────────────────────────────
+
+import { prisma } from "../../lib/prisma";
 
 export const assignmentService = {
   /**
@@ -140,22 +175,27 @@ export const assignmentService = {
     const pickupLat = Number(order.pickupLatitude);
     const pickupLng = Number(order.pickupLongitude);
 
+    // Fetch the full order to get dimensions/weights for vehicle suitability
+    const fullOrder = await prisma.order.findUnique({
+      where: { id: orderId }
+    });
+    const orderWeight = fullOrder ? Number(fullOrder.actualWeight) : 0;
+    const orderVolume = fullOrder ? Number(fullOrder.lengthCm || 0) * Number(fullOrder.widthCm || 0) * Number(fullOrder.heightCm || 0) : 0;
+
     // ── 3. Fetch nearby available agents ──────────────────────────────
-    const allAgents = await assignmentRepository.findAvailableAgents({
+    const availableAgents = await assignmentRepository.findAvailableAgents({
       pickupLatitude: pickupLat,
       pickupLongitude: pickupLng,
       radiusKm: env.AGENT_ASSIGNMENT_RADIUS_KM,
     });
 
-    if (allAgents.length === 0) {
+    if (availableAgents.length === 0) {
       throw ApiError.badRequest("No available agents found");
     }
 
     // ── 4. Filter agents with remaining capacity & matching zone ────────
-    const eligibleAgents = allAgents.filter((a) => {
+    const eligibleAgents = availableAgents.filter((a) => {
       const hasCapacity = a.availability === "ONLINE" && a.capacity > a.activeOrders;
-      // Note: agent.availability is "ONLINE" etc, not zone. Agent's zone is not fetched here... wait, Agent doesn't have a zone? 
-      // Actually, agents don't have zones assigned to them via availability field! The availability field is just ONLINE/OFFLINE.
       return hasCapacity;
     });
 
@@ -165,12 +205,25 @@ export const assignmentService = {
 
     // ── 5. Score agents using real pickup coordinates ─────────────────
     const scoredAgents = eligibleAgents.map((agent) =>
-      scoreAgent(agent, pickupLat, pickupLng),
+      scoreAgent(agent, pickupLat, pickupLng, orderWeight, orderVolume),
     );
 
     // ── 6. Pick highest-scoring agent ────────────────────────────────
     scoredAgents.sort((a, b) => b.totalScore - a.totalScore);
     const best = scoredAgents[0];
+
+    logger.info(
+      {
+        orderId,
+        recommendation: {
+          agentId: best.agent.userId,
+          score: best.totalScore,
+          distance: best.distanceKm,
+        },
+        candidatesCount: scoredAgents.length,
+      },
+      "Recommendation Generated",
+    );
 
     logger.info(
       {
@@ -243,24 +296,47 @@ export const assignmentService = {
       );
     }
 
+    let assignmentScore: number | null = null;
+    try {
+      if (order.pickupLatitude && order.pickupLongitude) {
+        const fullOrder = await prisma.order.findUnique({ where: { id: orderId } });
+        const orderWeight = fullOrder ? Number(fullOrder.actualWeight) : 0;
+        const orderVolume = fullOrder ? Number(fullOrder.lengthCm || 0) * Number(fullOrder.widthCm || 0) * Number(fullOrder.heightCm || 0) : 0;
+        const scored = scoreAgent(agent, Number(order.pickupLatitude), Number(order.pickupLongitude), orderWeight, orderVolume);
+        assignmentScore = scored.totalScore;
+      }
+    } catch (e) {
+      logger.warn({ err: e }, "Failed to compute score for manual assignment");
+    }
+
     logger.info(
       {
         orderId,
         orderNumber: order.orderNumber,
         agentId,
         assignedById,
+        score: assignmentScore,
       },
       "Manual assignment: agent assigned",
     );
 
-  // ── 3. Create assignment (transactional) ────────────────────────────
+    // ── 3. Create assignment (transactional) ────────────────────────────
     const assignment = await assignmentRepository.createAssignment({
       orderId,
       agentId,
       assignedById,
-      score: null,
+      score: assignmentScore,
       reason: `Manually assigned by admin ${assignedById}`,
     });
+
+    logger.info(
+      {
+        orderId,
+        agentId,
+        assignedById,
+      },
+      "Agent Assigned",
+    );
 
     void notificationService.sendAgentAssigned(orderId);
 
@@ -283,6 +359,10 @@ export const assignmentService = {
     let targetAgentId = input.agentId;
     let assignmentScore: number | null = null;
     let finalReason = input.reason;
+
+    const fullOrder = await prisma.order.findUnique({ where: { id: orderId } });
+    const orderWeight = fullOrder ? Number(fullOrder.actualWeight) : 0;
+    const orderVolume = fullOrder ? Number(fullOrder.lengthCm || 0) * Number(fullOrder.widthCm || 0) * Number(fullOrder.heightCm || 0) : 0;
 
     if (!targetAgentId) {
       if (!order.pickupLatitude || !order.pickupLongitude) {
@@ -308,7 +388,7 @@ export const assignmentService = {
       }
 
       const scoredAgents = eligibleAgents.map((agent) =>
-        scoreAgent(agent, pickupLat, pickupLng),
+        scoreAgent(agent, pickupLat, pickupLng, orderWeight, orderVolume),
       );
 
       scoredAgents.sort((a, b) => b.totalScore - a.totalScore);
@@ -317,6 +397,25 @@ export const assignmentService = {
       targetAgentId = best.agent.userId;
       assignmentScore = best.totalScore;
       finalReason = `Auto-reassigned. Reason: ${input.reason}. Score: ${best.totalScore}`;
+
+      logger.info(
+        {
+          orderId,
+          recommendation: {
+            agentId: best.agent.userId,
+            score: best.totalScore,
+            distance: best.distanceKm,
+          },
+          candidatesCount: scoredAgents.length,
+        },
+        "Recommendation Generated",
+      );
+    } else {
+      const agent = await assignmentRepository.findAgentStatus(targetAgentId);
+      if (agent && order.pickupLatitude && order.pickupLongitude) {
+        const scored = scoreAgent(agent, Number(order.pickupLatitude), Number(order.pickupLongitude), orderWeight, orderVolume);
+        assignmentScore = scored.totalScore;
+      }
     }
 
     const assignment = await assignmentRepository.createReassignment({
@@ -332,8 +431,60 @@ export const assignmentService = {
       "Order reassigned",
     );
 
+    logger.info(
+      {
+        orderId,
+        agentId: targetAgentId,
+        assignedById: callerId,
+      },
+      "Agent Assigned",
+    );
+
     void notificationService.sendAgentAssigned(orderId);
 
     return assignment;
+  },
+
+  /**
+   * GET CANDIDATES
+   */
+  async getCandidates(orderId: string): Promise<ScoredAgent[]> {
+    const order = await assignmentRepository.findOrderForAssignment(orderId);
+    if (!order) {
+      throw ApiError.notFound("Order not found");
+    }
+
+    const pickupLat = order.pickupLatitude ? Number(order.pickupLatitude) : 19.0760;
+    const pickupLng = order.pickupLongitude ? Number(order.pickupLongitude) : 72.8777;
+
+    const fullOrder = await prisma.order.findUnique({ where: { id: orderId } });
+    const orderWeight = fullOrder ? Number(fullOrder.actualWeight) : 0;
+    const orderVolume = fullOrder ? Number(fullOrder.lengthCm || 0) * Number(fullOrder.widthCm || 0) * Number(fullOrder.heightCm || 0) : 0;
+
+    const availableAgents = await assignmentRepository.findAvailableAgents({
+      pickupLatitude: pickupLat,
+      pickupLongitude: pickupLng,
+      radiusKm: 999999, // get all online agents
+    });
+
+    const eligibleAgents = availableAgents.filter(
+      (a) => a.availability === "ONLINE" && a.capacity > a.activeOrders,
+    );
+
+    const scoredAgents = eligibleAgents.map((agent) =>
+      scoreAgent(agent, pickupLat, pickupLng, orderWeight, orderVolume),
+    );
+
+    scoredAgents.sort((a, b) => b.totalScore - a.totalScore);
+
+    logger.info(
+      {
+        orderId,
+        candidatesCount: scoredAgents.length,
+      },
+      "Recommendation Generated",
+    );
+
+    return scoredAgents;
   },
 };

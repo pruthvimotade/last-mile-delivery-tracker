@@ -94,6 +94,9 @@ export interface GetOrdersParams {
   paymentType?: string;
   dateFrom?: string;
   dateTo?: string;
+  search?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }
 
 export const orderApi = {

@@ -13,32 +13,10 @@ export const agentApi = {
    * and the summary doesn't contain assignment data.
    */
   getAssignedOrders: async (agentId: string): Promise<OrderWithTracking[]> => {
-    // 1. Fetch recent orders (limiting to 50 for realistic dashboard without blowing up the server)
-    const { data: { data: summaryResponse } } = await api.get<{ data: PaginatedOrders }>("/orders", {
-      params: { limit: 50, page: 1 }
+    const { data: { data: response } } = await api.get<{ data: PaginatedOrders }>("/orders", {
+      params: { limit: 100, page: 1 }
     });
-
-    if (!summaryResponse.orders || summaryResponse.orders.length === 0) {
-      return [];
-    }
-
-    // 2. Fetch full details for all these orders in parallel
-    const detailPromises = summaryResponse.orders.map(o => 
-      api.get<{ data: OrderWithTracking }>(`/orders/${o.id}`)
-    );
-    
-    const detailsResponses = await Promise.allSettled(detailPromises);
-    
-    // 3. Filter orders where this agent is assigned
-    const assignedOrders = detailsResponses
-      .filter((result): result is PromiseFulfilledResult<any> => result.status === "fulfilled")
-      .map(result => result.value.data.data as OrderWithTracking)
-      .filter(order => {
-        // Find if this agent has an active assignment for this order
-        return order.assignments?.some(a => a.agent.id === agentId);
-      });
-
-    return assignedOrders;
+    return (response.orders || []) as unknown as OrderWithTracking[];
   },
 
   updateOrderStatus: async (orderId: string, status: OrderStatus, description: string): Promise<any> => {

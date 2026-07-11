@@ -72,7 +72,19 @@ const orderDetailSelect = {
       respondedAt: true,
       completedAt: true,
       agent: {
-        select: { id: true, name: true, email: true, phone: true },
+        select: { 
+          id: true, 
+          name: true, 
+          email: true, 
+          phone: true,
+          agentStatus: {
+            select: {
+              rating: true,
+              vehicleType: true,
+              availability: true,
+            }
+          }
+        },
       },
       assignedBy: {
         select: { id: true, name: true, email: true },
@@ -105,6 +117,37 @@ const orderSummarySelect = {
   billableWeight: true,
   createdAt: true,
   updatedAt: true,
+  pickupAddress: true,
+  dropAddress: true,
+  distanceKm: true,
+  customer: {
+    select: { id: true, name: true, phone: true },
+  },
+  assignments: {
+    select: {
+      id: true,
+      status: true,
+      assignmentScore: true,
+      assignmentReason: true,
+      assignedAt: true,
+      agent: {
+        select: { 
+          id: true, 
+          name: true, 
+          email: true, 
+          phone: true,
+          agentStatus: {
+            select: {
+              rating: true,
+              vehicleType: true,
+              availability: true,
+            }
+          }
+        },
+      },
+    },
+    orderBy: { assignedAt: "desc" as const },
+  },
 } as const;
 
 // ─── Repository ─────────────────────────────────────────────────────────────
@@ -194,43 +237,79 @@ export const orderRepository = {
     paymentType?: string;
     dateFrom?: string;
     dateTo?: string;
+    search?: string;
+    sortBy?: string;
+    sortOrder?: "asc" | "desc";
   }): Promise<{ orders: OrderSummary[]; total: number }> {
     const where: Prisma.OrderWhereInput = {};
+    const andConditions: Prisma.OrderWhereInput[] = [];
 
     if (params.status) {
-      where.status = params.status;
+      andConditions.push({ status: params.status });
     }
     if (params.customerId) {
-      where.customerId = params.customerId;
+      andConditions.push({ customerId: params.customerId });
     }
-    // AGENT: only orders where at least one assignment links to this agent
     if (params.agentId) {
-      where.assignments = { some: { agentId: params.agentId } };
+      andConditions.push({ 
+        assignments: { 
+          some: { 
+            agentId: params.agentId,
+            status: { in: ["ACCEPTED", "COMPLETED", "CANCELLED"] }
+          } 
+        } 
+      });
     }
-    // ZONE: only orders where pickupArea or dropArea belongs to the zone
     if (params.zoneId) {
-      where.OR = [
-        { pickupArea: { zoneId: params.zoneId } },
-        { dropArea: { zoneId: params.zoneId } },
-      ];
+      andConditions.push({
+        OR: [
+          { pickupArea: { zoneId: params.zoneId } },
+          { dropArea: { zoneId: params.zoneId } },
+        ]
+      });
     }
     if (params.orderType) {
-      where.orderType = params.orderType as any;
+      andConditions.push({ orderType: params.orderType as any });
     }
     if (params.paymentType) {
-      where.paymentType = params.paymentType as any;
+      andConditions.push({ paymentType: params.paymentType as any });
     }
     if (params.dateFrom || params.dateTo) {
-      where.createdAt = {};
-      if (params.dateFrom) where.createdAt.gte = new Date(params.dateFrom);
-      if (params.dateTo) where.createdAt.lte = new Date(params.dateTo);
+      const dateCond: Prisma.DateTimeFilter = {};
+      if (params.dateFrom) dateCond.gte = new Date(params.dateFrom);
+      if (params.dateTo) dateCond.lte = new Date(params.dateTo);
+      andConditions.push({ createdAt: dateCond });
+    }
+    if (params.search) {
+      andConditions.push({
+        OR: [
+          { orderNumber: { contains: params.search, mode: "insensitive" } },
+          { customer: { name: { contains: params.search, mode: "insensitive" } } },
+          { customer: { phone: { contains: params.search } } },
+          { pickupContact: { contains: params.search } },
+          { dropContact: { contains: params.search } },
+        ]
+      });
+    }
+
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
+    }
+
+    let orderBy: Prisma.OrderOrderByWithRelationInput = { createdAt: "desc" };
+    if (params.sortBy) {
+      if (params.sortBy === "calculatedPrice") {
+        orderBy = { calculatedPrice: params.sortOrder || "desc" };
+      } else if (params.sortBy === "createdAt") {
+        orderBy = { createdAt: params.sortOrder || "desc" };
+      }
     }
 
     const [orders, total] = await prisma.$transaction([
       prisma.order.findMany({
         where,
         select: orderSummarySelect,
-        orderBy: { createdAt: "desc" },
+        orderBy,
         skip: (params.page - 1) * params.limit,
         take: params.limit,
       }),

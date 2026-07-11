@@ -90,6 +90,9 @@ export const assignmentRepository = {
         latitude: true,
         longitude: true,
         lastSeenAt: true,
+        rating: true,
+        acceptanceRate: true,
+        vehicleType: true,
         user: {
           select: {
             name: true,
@@ -111,6 +114,9 @@ export const assignmentRepository = {
       latitude: a.latitude,
       longitude: a.longitude,
       lastSeenAt: a.lastSeenAt,
+      rating: Number(a.rating),
+      acceptanceRate: Number(a.acceptanceRate),
+      vehicleType: a.vehicleType,
     }));
 
     return mapped.filter((agent) =>
@@ -139,6 +145,9 @@ export const assignmentRepository = {
         latitude: true,
         longitude: true,
         lastSeenAt: true,
+        rating: true,
+        acceptanceRate: true,
+        vehicleType: true,
         user: {
           select: {
             name: true,
@@ -166,6 +175,9 @@ export const assignmentRepository = {
       latitude: agent.latitude,
       longitude: agent.longitude,
       lastSeenAt: agent.lastSeenAt,
+      rating: Number(agent.rating),
+      acceptanceRate: Number(agent.acceptanceRate),
+      vehicleType: agent.vehicleType,
     };
   },
 
@@ -213,6 +225,12 @@ export const assignmentRepository = {
         );
       }
 
+      const agentUser = await tx.user.findUnique({
+        where: { id: params.agentId },
+        select: { name: true }
+      });
+      const agentName = agentUser?.name || params.agentId;
+
       // 1. Create the assignment
       const assignment = await tx.assignment.create({
         data: {
@@ -237,7 +255,7 @@ export const assignmentRepository = {
         data: {
           orderId: params.orderId,
           status: "ASSIGNED",
-          description: `Order assigned to agent ${params.agentId}`,
+          description: `Order assigned to agent ${agentName}`,
         },
       });
 
@@ -318,6 +336,12 @@ export const assignmentRepository = {
         data: { activeOrders: { decrement: 1 } }
       });
 
+      const agentUser = await tx.user.findUnique({
+        where: { id: params.newAgentId },
+        select: { name: true }
+      });
+      const agentName = agentUser?.name || params.newAgentId;
+
       // 3. Create new assignment
       const newAssignment = await tx.assignment.create({
         data: {
@@ -342,7 +366,7 @@ export const assignmentRepository = {
         data: {
           orderId: params.orderId,
           status: "ASSIGNED",
-          description: `Order reassigned to agent ${params.newAgentId}. Reason: ${params.reason}`,
+          description: `Order reassigned to agent ${agentName}. Reason: ${params.reason}`,
         },
       });
 

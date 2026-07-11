@@ -134,7 +134,7 @@ export const orderService = {
 
     logger.info(
       { orderId: order.id, orderNumber, customerId, price: pricing.finalPrice.toString() },
-      "Order created",
+      "Order Created",
     );
 
     // Fire-and-forget notification
@@ -206,6 +206,13 @@ export const orderService = {
       customerId,
       agentId,
       zoneId: query.zoneId,
+      orderType: query.orderType,
+      paymentType: query.paymentType,
+      dateFrom: query.dateFrom,
+      dateTo: query.dateTo,
+      search: query.search,
+      sortBy: query.sortBy,
+      sortOrder: query.sortOrder,
     });
 
     return {

@@ -8,7 +8,9 @@ interface OrderSummaryCardProps {
 }
 
 export function OrderSummaryCard({ order }: OrderSummaryCardProps) {
-  const activeAssignment = order.assignments?.[0]; // Simplest approach: most recent assignment
+  const activeAssignment = order.assignments?.find(a => 
+    ["ACCEPTED", "COMPLETED", "CANCELLED"].includes(a.status)
+  );
 
   return (
     <Card>
@@ -79,7 +81,23 @@ export function OrderSummaryCard({ order }: OrderSummaryCardProps) {
               <h3 className="font-semibold text-sm">Assigned Agent</h3>
             </div>
             {activeAssignment ? (
-              <p className="text-sm font-medium">{activeAssignment.agent.name}</p>
+              <div className="text-sm space-y-1 bg-muted/35 p-3 rounded-md border border-border/40 mt-1">
+                <p className="font-semibold text-foreground">{activeAssignment.agent.name}</p>
+                <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Vehicle:</span> {activeAssignment.agent.agentStatus?.vehicleType || "BIKE"}</p>
+                <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Phone:</span> {activeAssignment.agent.phone || "N/A"}</p>
+                <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Rating:</span> ⭐ {activeAssignment.agent.agentStatus?.rating ? Number(activeAssignment.agent.agentStatus.rating).toFixed(1) : "5.0"}</p>
+                <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Status:</span> {activeAssignment.agent.agentStatus?.availability || "OFFLINE"}</p>
+                <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">ETA:</span> {(() => {
+                  if (order.estimatedDuration) {
+                    const date = new Date(order.createdAt);
+                    date.setSeconds(date.getSeconds() + order.estimatedDuration);
+                    return `${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${date.toLocaleDateString()})`;
+                  }
+                  const estDelivery = new Date(order.createdAt);
+                  estDelivery.setDate(estDelivery.getDate() + 3);
+                  return estDelivery.toLocaleDateString();
+                })()}</p>
+              </div>
             ) : (
               <p className="text-sm text-muted-foreground italic">Pending assignment</p>
             )}
