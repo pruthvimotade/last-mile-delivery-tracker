@@ -51,12 +51,32 @@ export const router = createBrowserRouter([
         ),
       },
       {
-        path: "login",
+        path: "login/customer",
         element: (
           <Lazy>
-            <LoginPage />
+            <LoginPage role="CUSTOMER" />
           </Lazy>
         ),
+      },
+      {
+        path: "login/agent",
+        element: (
+          <Lazy>
+            <LoginPage role="AGENT" />
+          </Lazy>
+        ),
+      },
+      {
+        path: "login/admin",
+        element: (
+          <Lazy>
+            <LoginPage role="ADMIN" />
+          </Lazy>
+        ),
+      },
+      {
+        path: "login",
+        element: <Navigate to="/" replace />,
       },
       {
         path: "register",

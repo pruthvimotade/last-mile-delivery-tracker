@@ -29,6 +29,7 @@ async function main() {
       password: passwordHash,
       name: 'System Admin',
       role: UserRole.ADMIN,
+      isVerified: true,
     },
   });
   console.log('✅ Created 1 Admin');
@@ -47,6 +48,7 @@ async function main() {
         password: passwordHash,
         name: `Agent ${i + 1}`,
         role: UserRole.AGENT,
+        isVerified: true,
         agentStatus: {
           create: {
             availability: 'ONLINE',
@@ -74,6 +76,7 @@ async function main() {
         password: passwordHash,
         name: `Customer ${i + 1}`,
         role: UserRole.CUSTOMER,
+        isVerified: true,
       },
     });
     customers.push(customer);

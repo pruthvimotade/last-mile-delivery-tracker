@@ -2,25 +2,20 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
 import {
-  dashboardPathByRole,
   registerSchema,
   type RegisterFormData,
 } from "../schemas/authSchemas";
 import { authApi } from "../api/authApi";
-import { useAuth } from "../../../contexts/AuthContext";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
-import { Select } from "../../../components/ui/select";
-import { Loader2 } from "lucide-react";
+import { Loader2, MailCheck } from "lucide-react";
 import { AxiosError } from "axios";
 
 export function RegisterForm() {
-  const navigate = useNavigate();
-  const { login } = useAuth();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [registered, setRegistered] = useState(false);
 
   const {
     register,
@@ -28,16 +23,13 @@ export function RegisterForm() {
     formState: { errors },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { role: "CUSTOMER" },
+    defaultValues: { role: "CUSTOMER", name: "", email: "", password: "", confirmPassword: "", phone: "" },
   });
 
   const mutation = useMutation({
     mutationFn: authApi.register,
-    onSuccess: (data) => {
-      // Auto login after registration
-      login(data.data.tokens.accessToken, data.data.user);
-      
-      navigate(dashboardPathByRole[data.data.user.role], { replace: true });
+    onSuccess: () => {
+      setRegistered(true);
     },
     onError: (error: AxiosError<{ message?: string }>) => {
       setErrorMsg(
@@ -48,7 +40,6 @@ export function RegisterForm() {
 
   const onSubmit = (data: RegisterFormData) => {
     setErrorMsg(null);
-    // Sanitize optional phone field if it's empty string
     const { confirmPassword, ...payload } = data;
     void confirmPassword;
     mutation.mutate({
@@ -57,107 +48,124 @@ export function RegisterForm() {
     });
   };
 
+  if (registered) {
+    return (
+      <div className="space-y-6 text-center p-6 bg-emerald-950/20 border border-emerald-500/20 rounded-2xl animate-fade-in flex flex-col items-center">
+        <div className="bg-emerald-500/10 p-3.5 rounded-full text-emerald-400">
+          <MailCheck className="w-10 h-10" />
+        </div>
+        <div className="space-y-2">
+          <h3 className="text-xl font-bold text-emerald-400">Verify Your Email</h3>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            We have sent a verification link to your email address. Please click the link to activate your account before logging in.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
       {errorMsg && (
-        <div className="p-3 text-sm text-destructive-foreground bg-destructive/90 rounded-md">
+        <div className="p-3 text-xs font-semibold text-red-200 bg-red-950/40 border border-red-500/20 rounded-xl">
           {errorMsg}
         </div>
       )}
+
+      {/* Forced CUSTOMER role */}
+      <input type="hidden" value="CUSTOMER" {...register("role")} />
       
-      <div className="space-y-2">
-        <Label htmlFor="name">Full Name</Label>
+      <div className="space-y-1.5">
+        <Label htmlFor="name" className="text-slate-300 font-medium text-xs">
+          Full Name
+        </Label>
         <Input
           id="name"
           placeholder="John Doe"
           autoComplete="name"
-          minLength={2}
-          maxLength={100}
+          className="bg-white/[0.02] border-white/10 text-white placeholder-slate-500 rounded-xl focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:border-blue-500 h-10"
           {...register("name")}
         />
         {errors.name && (
-          <p className="text-sm text-destructive">{errors.name.message}</p>
+          <p className="text-xs text-red-400 font-medium">{errors.name.message}</p>
         )}
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="email">Email Address</Label>
+      <div className="space-y-1.5">
+        <Label htmlFor="email" className="text-slate-300 font-medium text-xs">
+          Email Address
+        </Label>
         <Input
           id="email"
           type="email"
-          placeholder="m@example.com"
+          placeholder="john@example.com"
           autoComplete="email"
           autoCapitalize="none"
           spellCheck={false}
+          className="bg-white/[0.02] border-white/10 text-white placeholder-slate-500 rounded-xl focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:border-blue-500 h-10"
           {...register("email")}
         />
         {errors.email && (
-          <p className="text-sm text-destructive">{errors.email.message}</p>
+          <p className="text-xs text-red-400 font-medium">{errors.email.message}</p>
         )}
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="password">Password</Label>
+      <div className="space-y-1.5">
+        <Label htmlFor="password" className="text-slate-300 font-medium text-xs">
+          Password
+        </Label>
         <Input
           id="password"
           type="password"
+          placeholder="••••••••••••"
           autoComplete="new-password"
-          minLength={12}
-          maxLength={128}
+          className="bg-white/[0.02] border-white/10 text-white placeholder-slate-500 rounded-xl focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:border-blue-500 h-10"
           {...register("password")}
         />
         {errors.password && (
-          <p className="text-sm text-destructive">{errors.password.message}</p>
+          <p className="text-xs text-red-400 font-medium">{errors.password.message}</p>
         )}
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="confirmPassword">Confirm Password</Label>
+      <div className="space-y-1.5">
+        <Label htmlFor="confirmPassword" className="text-slate-300 font-medium text-xs">
+          Confirm Password
+        </Label>
         <Input
           id="confirmPassword"
           type="password"
+          placeholder="••••••••••••"
           autoComplete="new-password"
-          minLength={12}
-          maxLength={128}
+          className="bg-white/[0.02] border-white/10 text-white placeholder-slate-500 rounded-xl focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:border-blue-500 h-10"
           {...register("confirmPassword")}
         />
         {errors.confirmPassword && (
-          <p className="text-sm text-destructive">{errors.confirmPassword.message}</p>
+          <p className="text-xs text-red-400 font-medium">{errors.confirmPassword.message}</p>
         )}
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="phone">Phone Number (Optional)</Label>
+      <div className="space-y-1.5">
+        <Label htmlFor="phone" className="text-slate-300 font-medium text-xs">
+          Phone Number (Optional)
+        </Label>
         <Input
           id="phone"
           type="tel"
           placeholder="+919876543210"
           autoComplete="tel"
-          inputMode="tel"
-          pattern="\+91[6-9][0-9]{9}"
+          className="bg-white/[0.02] border-white/10 text-white placeholder-slate-500 rounded-xl focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:border-blue-500 h-10"
           {...register("phone")}
         />
         {errors.phone && (
-          <p className="text-sm text-destructive">{errors.phone.message}</p>
+          <p className="text-xs text-red-400 font-medium">{errors.phone.message}</p>
         )}
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="role">Account Type</Label>
-        <Select id="role" {...register("role")} disabled={mutation.isPending}>
-          <option value="CUSTOMER">Customer</option>
-          <option value="ADMIN">Admin</option>
-          <option value="AGENT">Delivery Agent</option>
-        </Select>
-        {errors.role && (
-          <p className="text-sm text-destructive">{errors.role.message}</p>
-        )}
-        <p className="text-xs text-muted-foreground">
-          Admin and Delivery Agent accounts are provisioned by your organization in production.
-        </p>
-      </div>
-
-      <Button type="submit" className="w-full" disabled={mutation.isPending}>
+      <Button 
+        type="submit" 
+        className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold h-11 rounded-xl transition-all duration-300 shadow-lg shadow-blue-500/20 mt-2" 
+        disabled={mutation.isPending}
+      >
         {mutation.isPending ? (
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
         ) : null}

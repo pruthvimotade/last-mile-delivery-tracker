@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import {
   dashboardPathByRole,
   loginSchema,
@@ -13,11 +13,14 @@ import { useAuth } from "../../../contexts/AuthContext";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
-import { Select } from "../../../components/ui/select";
 import { Loader2 } from "lucide-react";
 import { AxiosError } from "axios";
 
-export function LoginForm() {
+interface LoginFormProps {
+  role: "CUSTOMER" | "AGENT" | "ADMIN";
+}
+
+export function LoginForm({ role }: LoginFormProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
@@ -29,10 +32,16 @@ export function LoginForm() {
     register,
     handleSubmit,
     formState: { errors },
+    setValue,
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { role: "CUSTOMER" },
+    defaultValues: { role, email: "", password: "" },
   });
+
+  // Sync role value with props when it changes
+  useEffect(() => {
+    setValue("role", role);
+  }, [role, setValue]);
 
   const mutation = useMutation({
     mutationFn: authApi.login,
@@ -59,55 +68,65 @@ export function LoginForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
       {errorMsg && (
-        <div className="p-3 text-sm text-destructive-foreground bg-destructive/90 rounded-md">
+        <div className="p-3 text-xs font-semibold text-red-200 bg-red-950/40 border border-red-500/20 rounded-xl animate-shake">
           {errorMsg}
         </div>
       )}
+
+      {/* Hidden input to persist the role value for schema resolution */}
+      <input type="hidden" value={role} {...register("role")} />
       
       <div className="space-y-2">
-        <Label htmlFor="role">Account Type</Label>
-        <Select id="role" {...register("role")} disabled={mutation.isPending}>
-          <option value="CUSTOMER">Customer</option>
-          <option value="ADMIN">Admin</option>
-          <option value="AGENT">Delivery Agent</option>
-        </Select>
-        {errors.role && (
-          <p className="text-sm text-destructive">{errors.role.message}</p>
-        )}
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="email">Email Address</Label>
+        <Label htmlFor="email" className="text-slate-300 font-medium text-xs">
+          Email Address
+        </Label>
         <Input
           id="email"
           type="email"
-          placeholder="m@example.com"
+          placeholder="name@company.com"
           autoComplete="email"
           autoCapitalize="none"
           spellCheck={false}
+          className="bg-white/[0.02] border-white/10 text-white placeholder-slate-500 rounded-xl focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:border-blue-500 h-11"
           {...register("email")}
         />
         {errors.email && (
-          <p className="text-sm text-destructive">{errors.email.message}</p>
+          <p className="text-xs text-red-400 font-medium mt-1">{errors.email.message}</p>
         )}
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="password">Password</Label>
+        <div className="flex justify-between items-center">
+          <Label htmlFor="password" className="text-slate-300 font-medium text-xs">
+            Password
+          </Label>
+          <Link 
+            to="/forgot-password" 
+            className="text-xs text-blue-400 hover:text-blue-300 font-medium hover:underline"
+          >
+            Forgot Password?
+          </Link>
+        </div>
         <Input
           id="password"
           type="password"
+          placeholder="••••••••••••"
           autoComplete="current-password"
+          className="bg-white/[0.02] border-white/10 text-white placeholder-slate-500 rounded-xl focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:border-blue-500 h-11"
           {...register("password")}
         />
         {errors.password && (
-          <p className="text-sm text-destructive">{errors.password.message}</p>
+          <p className="text-xs text-red-400 font-medium mt-1">{errors.password.message}</p>
         )}
       </div>
 
-      <Button type="submit" className="w-full" disabled={mutation.isPending}>
+      <Button 
+        type="submit" 
+        className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold h-11 rounded-xl transition-all duration-300 shadow-lg shadow-blue-500/20" 
+        disabled={mutation.isPending}
+      >
         {mutation.isPending ? (
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
         ) : null}

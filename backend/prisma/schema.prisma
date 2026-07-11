@@ -15,6 +15,11 @@ model User {
   name                String
   role                UserRole
   status              UserStatus     @default(ACTIVE)
+  isVerified          Boolean        @default(false) @map("is_verified")
+  verificationTokenHash  String?    @map("verification_token_hash")
+  verificationExpiresAt  DateTime?  @map("verification_expires_at")
+  resetPasswordTokenHash String?    @map("reset_password_token_hash")
+  resetPasswordExpiresAt DateTime?  @map("reset_password_expires_at")
   createdAt           DateTime       @default(now()) @map("created_at")
   updatedAt           DateTime       @updatedAt @map("updated_at")
   agentStatus         AgentStatus?

@@ -14,6 +14,7 @@ const publicUserSelect = {
   name: true,
   role: true,
   status: true,
+  isVerified: true,
   createdAt: true,
   updatedAt: true,
 } as const;

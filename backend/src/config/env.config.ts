@@ -18,11 +18,13 @@ const envSchema = z.object({
 
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 
-  SMTP_HOST: z.string().min(1, "SMTP_HOST is required"),
+  FRONTEND_URL: z.string().url().default("http://localhost:5173"),
+
+  SMTP_HOST: z.string().default("smtp.gmail.com"),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
-  SMTP_USER: z.string().min(1, "SMTP_USER is required"),
-  SMTP_PASS: z.string().min(1, "SMTP_PASS is required"),
-  SMTP_FROM: z.string().email("SMTP_FROM must be a valid email address"),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().email("SMTP_FROM must be a valid email address").default("no-reply@logistics.in"),
 
   /** Comma-separated list of allowed browser origins. */
   CORS_ORIGIN: z.string().trim().optional(),
@@ -57,6 +59,6 @@ export const env = {
   ...parsed.data,
   // Local Vite is the only implicit browser origin. Deployed environments
   // must opt in to every allowed frontend origin through CORS_ORIGIN.
-  CORS_ORIGIN: parsed.data.CORS_ORIGIN ?? "http://localhost:5173",
+  CORS_ORIGIN: parsed.data.CORS_ORIGIN ?? parsed.data.FRONTEND_URL,
 };
 export type Env = typeof env;

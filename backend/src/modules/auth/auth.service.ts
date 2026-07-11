@@ -110,8 +110,11 @@ export const authService = {
     if (user.status !== "ACTIVE") {
       throw ApiError.forbidden("Account is not active. Please contact support.");
     }
+    if (!user.isVerified) {
+      throw ApiError.forbidden("Please verify your email first.");
+    }
     if (user.role !== input.role) {
-      throw ApiError.unauthorized("The selected account type does not match this account");
+      throw ApiError.unauthorized("Unauthorized account");
     }
 
     logger.info({ userId: user.id, email: user.email }, "User logged in");
