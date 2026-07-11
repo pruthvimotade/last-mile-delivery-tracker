@@ -21,7 +21,12 @@ export function validate(schema: ZodTypeAny, part: RequestPart = "body") {
       return next(ApiError.badRequest("Validation failed", result.error.flatten()));
     }
 
-    req[part] = result.data;
+    Object.defineProperty(req, part, {
+      value: result.data,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
     next();
   };
 }

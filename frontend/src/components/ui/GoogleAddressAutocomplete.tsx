@@ -19,20 +19,15 @@ interface GoogleAddressAutocompleteProps {
   error?: string;
 }
 
-export function GoogleAddressAutocomplete({
+function AutocompleteInner({
   id,
   label,
   value,
   onChange,
   onSelectAddress,
-  placeholder = "Enter an address",
+  placeholder,
   error,
 }: GoogleAddressAutocompleteProps) {
-  const { isLoaded, loadError } = useLoadScript({
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "",
-    libraries,
-  });
-
   const {
     ready,
     value: inputValue,
@@ -41,11 +36,11 @@ export function GoogleAddressAutocomplete({
     clearSuggestions,
   } = usePlacesAutocomplete({
     requestOptions: {
-      // Bias suggestions to India
       componentRestrictions: { country: "in" },
     },
     debounce: 300,
     defaultValue: value,
+    initOnMount: true,
   });
 
   const [isFocused, setIsFocused] = useState(false);
@@ -85,33 +80,6 @@ export function GoogleAddressAutocomplete({
     }
   };
 
-  if (loadError) {
-    return (
-      <div className="space-y-2">
-        <Label htmlFor={id}>{label}</Label>
-        <Input
-          id={id}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-        />
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        <p className="text-xs text-muted-foreground">
-          Map services are unavailable. Falling back to manual entry.
-        </p>
-      </div>
-    );
-  }
-
-  if (!isLoaded) {
-    return (
-      <div className="space-y-2">
-        <Label htmlFor={id}>{label}</Label>
-        <Input id={id} value="Loading maps..." disabled />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-2 relative">
       <Label htmlFor={id}>{label}</Label>
@@ -123,7 +91,6 @@ export function GoogleAddressAutocomplete({
         placeholder={placeholder}
         onFocus={() => setIsFocused(true)}
         onBlur={() => {
-          // Delay hiding suggestions to allow click events to fire
           setTimeout(() => setIsFocused(false), 200);
         }}
       />
@@ -143,4 +110,40 @@ export function GoogleAddressAutocomplete({
       {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   );
+}
+
+export function GoogleAddressAutocomplete(props: GoogleAddressAutocompleteProps) {
+  const { isLoaded, loadError } = useLoadScript({
+    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "",
+    libraries,
+  });
+
+  if (loadError) {
+    return (
+      <div className="space-y-2">
+        <Label htmlFor={props.id}>{props.label}</Label>
+        <Input
+          id={props.id}
+          value={props.value}
+          onChange={(e) => props.onChange(e.target.value)}
+          placeholder={props.placeholder}
+        />
+        {props.error && <p className="text-sm text-destructive">{props.error}</p>}
+        <p className="text-xs text-muted-foreground">
+          Map services are unavailable. Falling back to manual entry.
+        </p>
+      </div>
+    );
+  }
+
+  if (!isLoaded) {
+    return (
+      <div className="space-y-2">
+        <Label htmlFor={props.id}>{props.label}</Label>
+        <Input id={props.id} value="Loading maps..." disabled />
+      </div>
+    );
+  }
+
+  return <AutocompleteInner {...props} />;
 }
