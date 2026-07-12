@@ -1,19 +1,22 @@
 import { logger } from "../../config/logger.config";
 import { prisma } from "../../lib/prisma";
-import { notificationProvider } from "./notification.provider";
-import { smsProvider } from "./sms.provider";
+import { emailService } from "../../email/email.service";
 import { notificationRepository } from "./notification.repository";
-import { emailTemplates } from "./email.templates";
+import { smsProvider } from "./sms.provider";
 
-/**
- * Common orchestrator to fetch the order, generate the email, send it, and log it.
- */
 async function processNotification(orderId: string, subjectPrefix: string) {
   try {
-    // 1. Fetch required relations
+    // 1. Fetch order and relations
     const order = await prisma.order.findUnique({
       where: { id: orderId },
-      include: { customer: true },
+      include: {
+        customer: true,
+        assignments: {
+          where: { status: "ACCEPTED" },
+          include: { agent: true },
+          take: 1
+        }
+      },
     });
 
     if (!order) {
@@ -21,74 +24,146 @@ async function processNotification(orderId: string, subjectPrefix: string) {
       return;
     }
 
-    if (!order.customer.email) {
-      logger.warn({ orderId, customerId: order.customerId }, "Customer has no email; skipping notification");
-      return;
-    }
-
-    // 2. Build template context
-    const trackingLink = `https://your-frontend-domain.com/tracking/${order.id}`; // Hardcoded domain for now, could be in env
-    
-    const subject = `${subjectPrefix} - Order #${order.orderNumber}`;
-    const html = emailTemplates.orderEventTemplate({
-      orderNumber: order.orderNumber,
-      customerName: order.customer.name,
-      status: order.status,
-      timestamp: new Date(),
-      trackingLink,
-      price: order.calculatedPrice,
+    // 2. Fetch history for previous status
+    const trackingEvents = await prisma.trackingEvent.findMany({
+      where: { orderId },
+      orderBy: { createdAt: "desc" },
+      take: 2,
     });
+    const currentStatus = order.status;
+    const previousStatus = trackingEvents[1]?.status || "PENDING";
 
-    // 3. Attempt to send
-    let sendStatus: "SENT" | "FAILED" = "SENT";
-    try {
-      await Promise.all([
-        notificationProvider.sendEmail({
-          to: order.customer.email,
-          subject,
-          html,
-        }),
-        smsProvider.sendSMS({
-          to: order.customer.phone || "",
-          body: `Update for Order #${order.orderNumber}: ${order.status.replace(/_/g, " ")}. Track here: ${trackingLink}`,
-        })
-      ]);
-    } catch (err) {
-      sendStatus = "FAILED";
+    // Resolve active agent and admin emails
+    const activeAgent = order.assignments?.[0]?.agent;
+    const adminUser = await prisma.user.findFirst({ where: { role: "ADMIN" } });
+    const adminEmail = adminUser?.email || "admin@logistics.in";
+
+    // 3. Dispatch transactional emails
+    
+    // A. Customer Notifications
+    if (order.customer.email) {
+      if (trackingEvents.length <= 1 && currentStatus === "PENDING") {
+        // Order just created
+        await emailService.sendOrderCreatedEmail(
+          order.customer.email,
+          order.customer.name,
+          order.orderNumber,
+          order.actualWeight ? Number(order.actualWeight) : 0,
+          order.calculatedPrice ? Number(order.calculatedPrice) : 0,
+          order.id
+        );
+      } else {
+        // Status update transaction
+        const estDelivery = order.estimatedDuration 
+          ? new Date(Date.now() + Number(order.estimatedDuration) * 1000).toLocaleString()
+          : "N/A";
+        await emailService.sendOrderStatusUpdateEmail(
+          order.customer.email,
+          order.customer.name,
+          order.orderNumber,
+          currentStatus,
+          previousStatus,
+          estDelivery,
+          order.id
+        );
+      }
     }
 
-    // 4. Log to database
+    // B. Agent Notifications
+    if (currentStatus === "ASSIGNED" && activeAgent?.email) {
+      // New delivery assigned to active agent
+      await emailService.sendAgentAssignmentEmail(
+        activeAgent.email,
+        activeAgent.name,
+        order.orderNumber,
+        order.pickupAddress,
+        order.dropAddress,
+        order.pickupContact || order.customer.phone || "N/A"
+      );
+
+      // Check if this was a reassignment to notify the previous agent
+      const previousAssignments = await prisma.assignment.findMany({
+        where: { orderId, status: "REASSIGNED" },
+        orderBy: { assignedAt: "desc" },
+        include: { agent: true },
+        take: 1
+      });
+      const prevAgent = previousAssignments[0]?.agent;
+      if (prevAgent?.email) {
+        await emailService.sendAgentAssignmentEmail(
+          prevAgent.email,
+          prevAgent.name,
+          `${order.orderNumber} (REASSIGNED AWAY)`,
+          `DE-ASSIGNED: Order #${order.orderNumber} has been reassigned to another driver.`,
+          "N/A",
+          "N/A"
+        );
+      }
+    }
+
+    if (currentStatus === "CANCELLED" && activeAgent?.email) {
+      // Notify active agent that delivery is cancelled
+      await emailService.sendAgentAssignmentEmail(
+        activeAgent.email,
+        activeAgent.name,
+        `${order.orderNumber} (CANCELLED)`,
+        `CANCELLED: Order #${order.orderNumber} has been cancelled by the customer/admin.`,
+        "N/A",
+        "N/A"
+      );
+    }
+
+    // C. Admin Alerts
+    if (currentStatus === "FAILED") {
+      await emailService.sendAdminAlert(
+        adminEmail,
+        "Failed Delivery Alert",
+        `Order #${order.orderNumber} has failed delivery status update.`
+      );
+    }
+    if (currentStatus === "CANCELLED") {
+      await emailService.sendAdminAlert(
+        adminEmail,
+        "Order Cancelled Alert",
+        `Order #${order.orderNumber} has been cancelled.`
+      );
+    }
+
+    // 4. Send SMS (fallback/additional notify channel)
+    if (order.customer.phone) {
+      const trackingLink = `http://localhost:5173/tracking/${order.id}`;
+      try {
+        await smsProvider.sendSMS({
+          to: order.customer.phone,
+          body: `Update for Order #${order.orderNumber}: ${currentStatus.replace(/_/g, " ")}. Track here: ${trackingLink}`,
+        });
+      } catch (err) {
+        logger.error({ err }, "SMS dispatch failure");
+      }
+    }
+
+    // 5. Log notification to database
     await notificationRepository.logNotification({
       userId: order.customerId,
-      title: subject,
-      body: `Email dispatched to ${order.customer.email} for status ${order.status}`,
-      status: sendStatus,
+      title: `${subjectPrefix} - Order #${order.orderNumber}`,
+      body: `Email and updates dispatched to ${order.customer.email} for status ${currentStatus}`,
+      status: "SENT",
     });
 
   } catch (error) {
-    // Top-level catch ensures that calling this function never crashes the main thread
     logger.error({ error, orderId }, "Unhandled error during notification processing");
   }
 }
 
 export const notificationService = {
-  /**
-   * Dispatched immediately after an order is successfully created in the DB.
-   */
   async sendOrderCreated(orderId: string): Promise<void> {
     await processNotification(orderId, "Order Created successfully");
   },
 
-  /**
-   * Dispatched immediately after an agent is assigned.
-   */
   async sendAgentAssigned(orderId: string): Promise<void> {
     await processNotification(orderId, "Agent Assigned to your Order");
   },
 
-  /**
-   * Dispatched immediately after a tracking status update.
-   */
   async sendStatusUpdate(orderId: string): Promise<void> {
     await processNotification(orderId, "Order Status Update");
   },

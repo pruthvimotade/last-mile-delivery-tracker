@@ -2,6 +2,8 @@ import { logger } from "../../config/logger.config";
 import { env } from "../../config/env.config";
 import { ApiError } from "../../utils/ApiError";
 import { notificationService } from "../notification";
+import { prisma } from "../../lib/prisma";
+import { emailService } from "../../email/email.service";
 import { assignmentRepository } from "./assignment.repository";
 import type {
   AgentCandidate,
@@ -136,7 +138,7 @@ function scoreAgent(
 
 // ─── Service ────────────────────────────────────────────────────────────────
 
-import { prisma } from "../../lib/prisma";
+
 
 export const assignmentService = {
   /**
@@ -190,6 +192,14 @@ export const assignmentService = {
     });
 
     if (availableAgents.length === 0) {
+      let adminEmail = "admin@logistics.in";
+      try {
+        if (prisma && prisma.user) {
+          const adminUser = await prisma.user.findFirst({ where: { role: "ADMIN" } });
+          if (adminUser?.email) adminEmail = adminUser.email;
+        }
+      } catch (e) {}
+      void emailService.sendAdminAlert(adminEmail, "No Agent Available", `No online agents found in the area for order #${order.orderNumber}.`);
       throw ApiError.badRequest("No available agents found");
     }
 
@@ -200,6 +210,14 @@ export const assignmentService = {
     });
 
     if (eligibleAgents.length === 0) {
+      let adminEmail = "admin@logistics.in";
+      try {
+        if (prisma && prisma.user) {
+          const adminUser = await prisma.user.findFirst({ where: { role: "ADMIN" } });
+          if (adminUser?.email) adminEmail = adminUser.email;
+        }
+      } catch (e) {}
+      void emailService.sendAdminAlert(adminEmail, "No Agent Available", `All online agents in the area are at full capacity for order #${order.orderNumber}.`);
       throw ApiError.badRequest("All agents are at full capacity");
     }
 
