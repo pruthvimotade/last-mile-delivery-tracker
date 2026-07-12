@@ -40,5 +40,33 @@ export const cronService = {
         logger.error({ err }, "Error in cron service scheduler");
       }
     }, 60 * 1000);
+
+    // Poll every 20 seconds for expired assignments
+    setInterval(async () => {
+      try {
+        const now = new Date();
+        const expiredAssignments = await prisma.assignment.findMany({
+          where: {
+            status: "PENDING",
+            respondByAt: { lte: now }
+          }
+        });
+
+        for (const assignment of expiredAssignments) {
+          logger.info({ assignmentId: assignment.id, orderId: assignment.orderId }, "Assignment response window expired, triggering reassignment");
+          
+          await assignmentService.reassign(
+            assignment.orderId,
+            { reason: "Assignment response window expired (+90s timeout)" },
+            "SYSTEM",
+            "EXPIRED"
+          ).catch(err => {
+            logger.error({ err, orderId: assignment.orderId }, "Reassignment failed for expired assignment in cron");
+          });
+        }
+      } catch (err) {
+        logger.error({ err }, "Error in assignment expiration cron check");
+      }
+    }, 20 * 1000);
   }
 };

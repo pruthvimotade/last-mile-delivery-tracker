@@ -64,6 +64,32 @@ export async function verifyEmail(req: Request, res: Response): Promise<void> {
 }
 
 /**
+ * POST /api/v1/auth/verify-otp
+ */
+export async function verifyOtp(req: Request, res: Response): Promise<void> {
+  const { email, otp } = req.body as { email: string; otp: string };
+  await authService.verifyOtp(email, otp);
+
+  res.status(200).json({
+    success: true,
+    message: "Email verified successfully. You can now log in.",
+  });
+}
+
+/**
+ * POST /api/v1/auth/resend-otp
+ */
+export async function resendOtp(req: Request, res: Response): Promise<void> {
+  const { email } = req.body as { email: string };
+  await authService.resendOtp(email);
+
+  res.status(200).json({
+    success: true,
+    message: "Verification OTP resent successfully.",
+  });
+}
+
+/**
  * POST /api/v1/auth/forgot-password
  */
 export async function forgotPassword(req: Request, res: Response): Promise<void> {

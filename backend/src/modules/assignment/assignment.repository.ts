@@ -231,15 +231,24 @@ export const assignmentRepository = {
       });
       const agentName = agentUser?.name || params.agentId;
 
-      // 1. Create the assignment
+      // Safe fallback for assignedById UUID constraints
+      let assignedById = params.assignedById;
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assignedById);
+      if (!isUuid) {
+        const admin = await tx.user.findFirst({ where: { role: "ADMIN" } });
+        assignedById = admin?.id || "00000000-0000-0000-0000-000000000000";
+      }
+
+      // 1. Create the assignment in PENDING status
       const assignment = await tx.assignment.create({
         data: {
           orderId: params.orderId,
           agentId: params.agentId,
-          assignedById: params.assignedById,
-          status: "ACCEPTED",
+          assignedById,
+          status: "PENDING",
           assignmentScore: params.score,
           assignmentReason: params.reason,
+          respondByAt: new Date(Date.now() + 90 * 1000), // 90 second acceptance window
         },
         select: assignmentResultSelect,
       });
@@ -259,11 +268,14 @@ export const assignmentRepository = {
         },
       });
 
-      // 4. Increment agent's active orders
+      // 4. Increment agent's active orders (reserved capacity) and mark BUSY if full
+      const newActiveOrders = lockedAgentStatus.activeOrders + 1;
+      const newAvailability = newActiveOrders >= lockedAgentStatus.capacity ? "BUSY" : "ONLINE";
       await tx.agentStatus.update({
         where: { userId: params.agentId },
         data: {
-          activeOrders: { increment: 1 },
+          activeOrders: newActiveOrders,
+          availability: newAvailability,
         },
       });
 
@@ -280,6 +292,7 @@ export const assignmentRepository = {
     assignedById: string;
     reason: string;
     score: number | null;
+    oldAssignmentStatus?: any;
   }): Promise<AssignmentResult> {
     return prisma.$transaction(async (tx) => {
       // Lock the order
@@ -292,7 +305,7 @@ export const assignmentRepository = {
 
       // Find the current active assignment
       const currentAssignments = await tx.assignment.findMany({
-        where: { orderId: params.orderId, status: "ACCEPTED" }
+        where: { orderId: params.orderId, status: { in: ["ACCEPTED", "PENDING"] } }
       });
       const currentAssignment = currentAssignments[0];
 
@@ -324,17 +337,29 @@ export const assignmentRepository = {
         );
       }
 
-      // 1. Mark old assignment REASSIGNED
+      // 1. Mark old assignment status
       await tx.assignment.update({
         where: { id: currentAssignment.id },
-        data: { status: "REASSIGNED" }
+        data: { status: params.oldAssignmentStatus || "REASSIGNED" }
       });
 
-      // 2. Decrement old agent capacity
-      await tx.agentStatus.update({
-        where: { userId: currentAssignment.agentId },
-        data: { activeOrders: { decrement: 1 } }
+      // 2. Decrement old agent capacity and update availability
+      const oldAgentStatus = await tx.agentStatus.findUnique({
+        where: { userId: currentAssignment.agentId }
       });
+      if (oldAgentStatus) {
+        const updatedActiveOrders = Math.max(0, oldAgentStatus.activeOrders - 1);
+        const newAvailability = (oldAgentStatus.availability === "BUSY" && updatedActiveOrders < oldAgentStatus.capacity)
+          ? "ONLINE"
+          : oldAgentStatus.availability;
+        await tx.agentStatus.update({
+          where: { userId: currentAssignment.agentId },
+          data: {
+            activeOrders: updatedActiveOrders,
+            availability: newAvailability
+          }
+        });
+      }
 
       const agentUser = await tx.user.findUnique({
         where: { id: params.newAgentId },
@@ -342,20 +367,29 @@ export const assignmentRepository = {
       });
       const agentName = agentUser?.name || params.newAgentId;
 
-      // 3. Create new assignment
+      // Safe fallback for assignedById UUID constraints
+      let assignedById = params.assignedById;
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assignedById);
+      if (!isUuid) {
+        const admin = await tx.user.findFirst({ where: { role: "ADMIN" } });
+        assignedById = admin?.id || "00000000-0000-0000-0000-000000000000";
+      }
+
+      // 3. Create new assignment (PENDING)
       const newAssignment = await tx.assignment.create({
         data: {
           orderId: params.orderId,
           agentId: params.newAgentId,
-          assignedById: params.assignedById,
-          status: "ACCEPTED",
+          assignedById,
+          status: "PENDING",
           assignmentScore: params.score,
           assignmentReason: params.reason,
+          respondByAt: new Date(Date.now() + 90 * 1000), // 90 second acceptance window
         },
         select: assignmentResultSelect,
       });
 
-      // 4. Update order status to ASSIGNED (it should already be ASSIGNED, but just in case)
+      // 4. Update order status to ASSIGNED
       await tx.order.update({
         where: { id: params.orderId },
         data: { status: "ASSIGNED" },
@@ -370,13 +404,48 @@ export const assignmentRepository = {
         },
       });
 
-      // 6. Increment new agent capacity
+      // 6. Increment new agent capacity and update availability
+      const updatedNewActiveOrders = newAgentStatus.activeOrders + 1;
+      const newAgentAvailability = updatedNewActiveOrders >= newAgentStatus.capacity ? "BUSY" : "ONLINE";
       await tx.agentStatus.update({
         where: { userId: params.newAgentId },
-        data: { activeOrders: { increment: 1 } }
+        data: {
+          activeOrders: updatedNewActiveOrders,
+          availability: newAgentAvailability
+        }
       });
 
       return newAssignment;
+    });
+  },
+
+  /**
+   * Transition assignment status from PENDING to ACCEPTED.
+   */
+  async acceptAssignment(assignmentId: string): Promise<AssignmentResult> {
+    return prisma.$transaction(async (tx) => {
+      const assignment = await tx.assignment.findUnique({
+        where: { id: assignmentId }
+      });
+
+      if (!assignment) {
+        throw ApiError.notFound("Assignment not found");
+      }
+
+      if (assignment.status !== "PENDING") {
+        throw ApiError.badRequest(`Assignment status is ${assignment.status} — must be PENDING`);
+      }
+
+      const updated = await tx.assignment.update({
+        where: { id: assignmentId },
+        data: {
+          status: "ACCEPTED",
+          respondedAt: new Date(),
+        },
+        select: assignmentResultSelect,
+      });
+
+      return updated;
     });
   },
 };

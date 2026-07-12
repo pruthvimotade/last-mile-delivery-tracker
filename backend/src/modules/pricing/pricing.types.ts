@@ -46,6 +46,9 @@ export interface PricingCalculation {
   finalPrice: Decimal;
   distanceKm?: Decimal;
   estimatedDuration?: number;
+  rateCardId?: string;
+  rateCardName?: string;
+  pricingSource: "rate_card" | "fallback_distance";
 }
 
 /** Number-shaped pricing data exposed in HTTP quote responses. */
@@ -61,6 +64,9 @@ export interface PricingBreakdown {
   finalPrice: number;
   distanceKm?: number;
   estimatedDuration?: number;
+  rateCardId?: string;
+  rateCardName?: string;
+  pricingSource: "rate_card" | "fallback_distance";
 }
 
 // ─── Repository Types ───────────────────────────────────────────────────────

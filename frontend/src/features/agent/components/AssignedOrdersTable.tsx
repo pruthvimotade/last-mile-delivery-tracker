@@ -24,12 +24,29 @@ export function AssignedOrdersTable({ orders, agentId, onViewDetails }: Assigned
     },
   });
 
-  const getContextAction = (status: OrderStatus) => {
+  const acceptMutation = useMutation({
+    mutationFn: (assignmentId: string) => agentApi.acceptAssignment(assignmentId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agentOrders"] });
+    },
+  });
+
+  const rejectMutation = useMutation({
+    mutationFn: (assignmentId: string) => agentApi.rejectAssignment(assignmentId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agentOrders"] });
+    },
+  });
+
+  const getContextAction = (status: OrderStatus, assignmentStatus?: string) => {
     switch (status) {
       case "ASSIGNED":
-        return { label: "Accept Assignment", nextStatus: "PICKUP_ASSIGNED" as OrderStatus, desc: "Agent accepted assignment" };
+        if (assignmentStatus === "ACCEPTED") {
+          return { label: "Arrived at Pickup", nextStatus: "PICKUP_ASSIGNED" as OrderStatus, desc: "Agent arrived at pickup location" };
+        }
+        return null;
       case "PICKUP_ASSIGNED":
-        return { label: "Arrived at Pickup", nextStatus: "ARRIVED_AT_PICKUP" as OrderStatus, desc: "Agent arrived at pickup location" };
+        return { label: "Package Picked Up", nextStatus: "PICKED_UP" as OrderStatus, desc: "Package picked up by agent" };
       case "ARRIVED_AT_PICKUP":
         return { label: "Package Picked Up", nextStatus: "PICKED_UP" as OrderStatus, desc: "Package picked up by agent" };
       case "PICKED_UP":
@@ -73,16 +90,16 @@ export function AssignedOrdersTable({ orders, agentId, onViewDetails }: Assigned
         </TableHeader>
         <TableBody>
           {orders.map((order) => {
-            // Find the specific assignment record for this agent
+            // Find the specific assignment record for this agent, including PENDING
             const assignment = order.assignments?.find(a => 
               a.agent.id === agentId && 
-              ["ACCEPTED", "COMPLETED", "CANCELLED"].includes(a.status)
+              ["ACCEPTED", "PENDING", "COMPLETED", "CANCELLED"].includes(a.status)
             );
             const assignedTime = assignment ? new Date((assignment as any).assignedAt || order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "N/A";
             const score = assignment ? Number((assignment as any).assignmentScore || 0).toFixed(1) : "N/A";
             
             const isFinished = order.status === "DELIVERED" || order.status === "FAILED" || order.status === "CANCELLED";
-            const actionInfo = getContextAction(order.status as OrderStatus);
+            const actionInfo = getContextAction(order.status as OrderStatus, assignment?.status);
             const isPending = mutation.isPending && mutation.variables?.orderId === order.id;
 
             return (
@@ -108,6 +125,11 @@ export function AssignedOrdersTable({ orders, agentId, onViewDetails }: Assigned
                   <Badge variant={isFinished ? "secondary" : "default"}>
                     {order.status.replace(/_/g, " ")}
                   </Badge>
+                  {assignment?.status === "PENDING" && (
+                    <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 animate-pulse">
+                      Pending Action
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell>
                   <div>{assignedTime}</div>
@@ -118,16 +140,40 @@ export function AssignedOrdersTable({ orders, agentId, onViewDetails }: Assigned
                     <Eye className="h-4 w-4 mr-1" />
                     View
                   </Button>
-                  {actionInfo && (
-                    <Button 
-                      variant="default" 
-                      size="sm" 
-                      onClick={() => mutation.mutate({ orderId: order.id, status: actionInfo.nextStatus, desc: actionInfo.desc })}
-                      disabled={isPending}
-                    >
-                      {isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
-                      {actionInfo.label}
-                    </Button>
+                  {assignment?.status === "PENDING" ? (
+                    <>
+                      <Button
+                        variant="default"
+                        size="sm"
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white"
+                        onClick={() => acceptMutation.mutate(assignment.id)}
+                        disabled={acceptMutation.isPending || rejectMutation.isPending}
+                      >
+                        {acceptMutation.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+                        Accept
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => rejectMutation.mutate(assignment.id)}
+                        disabled={acceptMutation.isPending || rejectMutation.isPending}
+                      >
+                        {rejectMutation.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+                        Reject
+                      </Button>
+                    </>
+                  ) : (
+                    actionInfo && (
+                      <Button 
+                        variant="default" 
+                        size="sm" 
+                        onClick={() => mutation.mutate({ orderId: order.id, status: actionInfo.nextStatus, desc: actionInfo.desc })}
+                        disabled={isPending}
+                      >
+                        {isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+                        {actionInfo.label}
+                      </Button>
+                    )
                   )}
                 </TableCell>
               </TableRow>

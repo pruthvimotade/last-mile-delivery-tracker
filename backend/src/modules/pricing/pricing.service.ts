@@ -5,6 +5,8 @@
  * Currency is rounded half-up to paise and weights to three decimal places.
  */
 import { Decimal } from "@prisma/client/runtime/library";
+import { RateType } from "@prisma/client";
+import { ApiError } from "../../utils/ApiError";
 import { logger } from "../../config/logger.config";
 import { pricingRepository } from "./pricing.repository";
 import type {
@@ -135,28 +137,80 @@ async function calculatePrecisely(input: CalculatePriceInput): Promise<PricingCa
   }
 
   // ── 5. Price calculation ────────────────────────────────────────────
-  const basePriceValue = getBasePriceByWeight(billableWeight.toNumber());
-  const distanceMultiplier = getDistanceMultiplier(distanceKm);
-  
-  const subtotalValue = basePriceValue * distanceMultiplier;
-  const subtotal = new Decimal(subtotalValue).toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
-  
-  // COD surcharge 
-  const codCharge = input.paymentType === "COD" ? new Decimal(50) : new Decimal(0); // Using 50 default COD surcharge
+  let subtotal = new Decimal(0);
+  let codCharge = new Decimal(0);
+  let finalPrice = new Decimal(0);
+  let rateCardId: string | undefined;
+  let rateCardName: string | undefined;
+  let pricingSource: "rate_card" | "fallback_distance" = "fallback_distance";
 
-  const finalPrice = subtotal
-    .add(codCharge)
-    .toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
+  if (zoneType === "INTRA_ZONE" || zoneType === "INTER_ZONE") {
+    const rateType = zoneType === "INTRA_ZONE" ? RateType.INTRA_ZONE : RateType.INTER_ZONE;
+    const rateCard = await pricingRepository.findMatchingRateCard(rateType, input.orderType, billableWeight);
+    
+    if (!rateCard) {
+      throw ApiError.badRequest("No active rate card configured for this zone/order type — contact admin");
+    }
 
-  logger.info(
-    {
-      zoneType,
-      billableWeight: billableWeight.toString(),
-      distanceKm,
-      finalPrice: finalPrice.toString(),
-    },
-    "Price calculated via Google Distance"
-  );
+    pricingSource = "rate_card";
+    rateCardId = rateCard.id;
+    rateCardName = rateCard.name;
+
+    const basePrice = new Decimal(rateCard.basePrice.toString());
+    let extraCharge = new Decimal(0);
+
+    if (rateCard.maxWeight !== null && billableWeight.gt(rateCard.maxWeight)) {
+      const perUnitPrice = rateCard.perUnitPrice ? new Decimal(rateCard.perUnitPrice.toString()) : null;
+      if (perUnitPrice && perUnitPrice.gt(0)) {
+        const extraWeight = billableWeight.sub(rateCard.maxWeight);
+        extraCharge = extraWeight.mul(perUnitPrice);
+      }
+    }
+
+    subtotal = basePrice.add(extraCharge).toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
+    codCharge = input.paymentType === "COD" ? new Decimal(rateCard.codSurcharge.toString()) : new Decimal(0);
+    finalPrice = subtotal.add(codCharge).toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
+
+    logger.info(
+      {
+        rateCardId,
+        rateCardName,
+        zoneType,
+        billableWeight: billableWeight.toString(),
+        finalPrice: finalPrice.toString(),
+      },
+      "Price calculated via Rate Card"
+    );
+  } else {
+    // FALLBACK: DISTANCE_BASED
+    logger.warn(
+      {
+        pickupPincode: input.pickupPincode,
+        dropPincode: input.dropPincode,
+        pickupAreaId: input.pickupAreaId,
+        dropAreaId: input.dropAreaId,
+      },
+      "Order priced outside the zone rate-card system — falling back to distance pricing"
+    );
+
+    const basePriceValue = getBasePriceByWeight(billableWeight.toNumber());
+    const distanceMultiplier = getDistanceMultiplier(distanceKm);
+    
+    const subtotalValue = basePriceValue * distanceMultiplier;
+    subtotal = new Decimal(subtotalValue).toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
+    codCharge = input.paymentType === "COD" ? new Decimal(50) : new Decimal(0); // Using 50 default COD surcharge
+    finalPrice = subtotal.add(codCharge).toDecimalPlaces(CURRENCY_DECIMAL_PLACES, Decimal.ROUND_HALF_UP);
+
+    logger.info(
+      {
+        zoneType,
+        billableWeight: billableWeight.toString(),
+        distanceKm,
+        finalPrice: finalPrice.toString(),
+      },
+      "Price calculated via Google/Haversine Distance (degraded fallback)"
+    );
+  }
 
   return {
     pickupZone: pickupArea ? {
@@ -178,6 +232,9 @@ async function calculatePrecisely(input: CalculatePriceInput): Promise<PricingCa
     finalPrice,
     distanceKm: new Decimal(distanceKm),
     estimatedDuration: durationSeconds,
+    rateCardId,
+    rateCardName,
+    pricingSource,
   };
 }
 
@@ -196,5 +253,8 @@ function toPricingBreakdown(calculation: PricingCalculation): PricingBreakdown {
     finalPrice: calculation.finalPrice.toNumber(),
     distanceKm: calculation.distanceKm?.toNumber(),
     estimatedDuration: calculation.estimatedDuration,
+    rateCardId: calculation.rateCardId,
+    rateCardName: calculation.rateCardName,
+    pricingSource: calculation.pricingSource,
   };
 }

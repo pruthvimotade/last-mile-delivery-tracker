@@ -17,7 +17,7 @@ import { z } from "zod";
 
 const rateCardSchema = z.object({
   name: z.string().min(1, "Name is required"),
-  rateType: z.enum(["BASE_WEIGHT", "VOLUMETRIC", "DISTANCE", "FIXED"]),
+  rateType: z.enum(["BASE", "PER_KG", "PER_KM", "FLAT", "INTRA_ZONE", "INTER_ZONE"]),
   orderType: z.enum(["B2B", "B2C"]),
   basePrice: z.coerce.number().min(0, "Base price must be positive"),
   perUnitPrice: z.coerce.number().optional(),
@@ -41,7 +41,7 @@ export function RateCardsPage() {
 
   const { register, handleSubmit, reset, setValue, formState: { errors } } = useForm({
     resolver: zodResolver(rateCardSchema),
-    defaultValues: { name: "", rateType: "BASE_WEIGHT", orderType: "B2C", basePrice: 0, perUnitPrice: 0, minWeight: 0, maxWeight: 0, codSurcharge: 0, isActive: true }
+    defaultValues: { name: "", rateType: "INTRA_ZONE" as any, orderType: "B2C", basePrice: 0, perUnitPrice: 0, minWeight: 0, maxWeight: 0, codSurcharge: 0, isActive: true }
   });
 
   const createMutation = useMutation({
@@ -77,7 +77,7 @@ export function RateCardsPage() {
       setValue("codSurcharge", rc.codSurcharge);
       setValue("isActive", rc.isActive);
     } else {
-      reset({ name: "", rateType: "BASE_WEIGHT", orderType: "B2C", basePrice: 0, perUnitPrice: 0, minWeight: 0, maxWeight: 0, codSurcharge: 0, isActive: true });
+      reset({ name: "", rateType: "INTRA_ZONE" as any, orderType: "B2C", basePrice: 0, perUnitPrice: 0, minWeight: 0, maxWeight: 0, codSurcharge: 0, isActive: true });
     }
     setIsModalOpen(true);
   };
@@ -161,10 +161,12 @@ export function RateCardsPage() {
               <div className="space-y-2">
                 <Label>Rate Type</Label>
                 <Select {...register("rateType")}>
-                  <option value="BASE_WEIGHT">Base Weight</option>
-                  <option value="VOLUMETRIC">Volumetric</option>
-                  <option value="DISTANCE">Distance</option>
-                  <option value="FIXED">Fixed</option>
+                  <option value="INTRA_ZONE">Intra-Zone</option>
+                  <option value="INTER_ZONE">Inter-Zone</option>
+                  <option value="BASE">Base</option>
+                  <option value="PER_KG">Per KG</option>
+                  <option value="PER_KM">Per KM</option>
+                  <option value="FLAT">Flat</option>
                 </Select>
               </div>
               <div className="space-y-2">

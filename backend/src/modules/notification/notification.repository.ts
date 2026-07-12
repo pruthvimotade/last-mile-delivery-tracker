@@ -11,7 +11,7 @@ export const notificationRepository = {
     return prisma.notification.create({
       data: {
         userId: data.userId,
-        channel: "EMAIL",
+        channel: data.channel || "EMAIL",
         status: data.status,
         title: data.title,
         body: data.body,

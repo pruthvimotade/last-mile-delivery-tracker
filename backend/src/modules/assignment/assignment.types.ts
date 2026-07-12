@@ -50,6 +50,7 @@ export interface ScoredAgent {
   vehicleSuitabilityScore?: number;
   totalScore: number;
   distanceKm?: number;
+  isStale?: boolean;
 }
 
 // ─── Service Input ──────────────────────────────────────────────────────────

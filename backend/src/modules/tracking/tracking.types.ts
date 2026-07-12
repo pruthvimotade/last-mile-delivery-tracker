@@ -9,15 +9,15 @@ import type { JsonValue } from "@prisma/client/runtime/library";
  * Key = current status, Value = set of allowed next statuses.
  */
 export const STATUS_TRANSITIONS: Record<OrderStatus, ReadonlySet<OrderStatus>> = {
-  PENDING:          new Set<OrderStatus>(["ASSIGNED"]),
-  ASSIGNED:         new Set<OrderStatus>(["PICKUP_ASSIGNED", "PICKED_UP"]),
+  PENDING:          new Set<OrderStatus>(["CONFIRMED", "ASSIGNED"]),
+  CONFIRMED:        new Set<OrderStatus>(["ASSIGNED"]),
+  ASSIGNED:         new Set<OrderStatus>(["PICKUP_ASSIGNED", "ARRIVED_AT_PICKUP", "PICKED_UP"]),
   PICKUP_ASSIGNED:  new Set<OrderStatus>(["ARRIVED_AT_PICKUP", "PICKED_UP", "FAILED"]),
   ARRIVED_AT_PICKUP: new Set<OrderStatus>(["PICKED_UP", "FAILED"]),
   PICKED_UP:        new Set<OrderStatus>(["IN_TRANSIT"]),
   IN_TRANSIT:       new Set<OrderStatus>(["OUT_FOR_DELIVERY", "DELIVERED", "FAILED"]),
   OUT_FOR_DELIVERY: new Set<OrderStatus>(["DELIVERED", "FAILED"]),
   // Terminal states — no further transitions
-  CONFIRMED:        new Set<OrderStatus>(),
   DELIVERED:        new Set<OrderStatus>(),
   CANCELLED:        new Set<OrderStatus>(),
   RETURNED:         new Set<OrderStatus>(),

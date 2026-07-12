@@ -48,6 +48,16 @@ export const authApi = {
     return response.data;
   },
 
+  verifyOtp: async (payload: { email: string; otp: string }): Promise<{ success: boolean; message: string }> => {
+    const response = await api.post<{ success: boolean; message: string }>("/auth/verify-otp", payload);
+    return response.data;
+  },
+
+  resendOtp: async (email: string): Promise<{ success: boolean; message: string }> => {
+    const response = await api.post<{ success: boolean; message: string }>("/auth/resend-otp", { email });
+    return response.data;
+  },
+
   forgotPassword: async (email: string): Promise<{ success: boolean; message: string }> => {
     const response = await api.post<{ success: boolean; message: string }>("/auth/forgot-password", { email });
     return response.data;

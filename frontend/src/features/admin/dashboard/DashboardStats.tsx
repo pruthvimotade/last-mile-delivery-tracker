@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/card";
-import { Package, Truck, AlertTriangle, Users, Banknote, Calendar } from "lucide-react";
+import { Package, Truck, AlertTriangle, Users, Banknote, ClipboardList, Clock, UserCheck } from "lucide-react";
 import type { AggregatedAdminData } from "../api/adminApi";
 import { formatINR } from "../../../utils/currency";
 
@@ -9,17 +9,47 @@ interface DashboardStatsProps {
 
 export function DashboardStats({ stats }: DashboardStatsProps) {
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Today's Orders</CardTitle>
-          <Calendar className="h-4 w-4 text-muted-foreground" />
+          <CardTitle className="text-sm font-medium">Total Orders</CardTitle>
+          <ClipboardList className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{stats.todaysOrders}</div>
+          <div className="text-2xl font-bold">{stats.totalOrders}</div>
         </CardContent>
       </Card>
-      
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium">Pending Orders</CardTitle>
+          <Clock className="h-4 w-4 text-amber-500" />
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold">{stats.pendingOrders}</div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium">Assigned Orders</CardTitle>
+          <UserCheck className="h-4 w-4 text-blue-500" />
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold">{stats.assignedOrders}</div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium">Out For Delivery</CardTitle>
+          <Truck className="h-4 w-4 text-indigo-500" />
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold">{stats.outForDelivery}</div>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
           <CardTitle className="text-sm font-medium">Delivered</CardTitle>
@@ -32,21 +62,11 @@ export function DashboardStats({ stats }: DashboardStatsProps) {
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">In Transit</CardTitle>
-          <Truck className="h-4 w-4 text-blue-500" />
+          <CardTitle className="text-sm font-medium">Active Agents</CardTitle>
+          <Users className="h-4 w-4 text-teal-500" />
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{stats.inTransit}</div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Failed</CardTitle>
-          <AlertTriangle className="h-4 w-4 text-destructive" />
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold">{stats.failedDeliveries}</div>
+          <div className="text-2xl font-bold">{stats.activeAgents}</div>
         </CardContent>
       </Card>
 
@@ -60,9 +80,19 @@ export function DashboardStats({ stats }: DashboardStatsProps) {
         </CardContent>
       </Card>
 
-      <Card className="bg-primary text-primary-foreground">
+      <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Today's Revenue</CardTitle>
+          <CardTitle className="text-sm font-medium">Failed Deliveries</CardTitle>
+          <AlertTriangle className="h-4 w-4 text-destructive" />
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold">{stats.failedDeliveries}</div>
+        </CardContent>
+      </Card>
+
+      <Card className="bg-primary text-primary-foreground col-span-1 md:col-span-2">
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
           <Banknote className="h-4 w-4" />
         </CardHeader>
         <CardContent>

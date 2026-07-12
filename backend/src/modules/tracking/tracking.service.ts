@@ -117,7 +117,7 @@ export const trackingService = {
       );
     }
 
-    const NOTIFY_ON = ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED"];
+    const NOTIFY_ON = ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED", "RESCHEDULED"];
     if (NOTIFY_ON.includes(nextStatus)) {
       void notificationService.sendStatusUpdate(orderId);
     }

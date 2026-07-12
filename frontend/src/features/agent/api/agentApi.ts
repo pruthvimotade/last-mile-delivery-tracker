@@ -25,5 +25,25 @@ export const agentApi = {
       description,
     });
     return data;
+  },
+
+  pingLocation: async (latitude: number, longitude: number): Promise<any> => {
+    const { data } = await api.post("/agents/ping", { latitude, longitude });
+    return data;
+  },
+
+  acceptAssignment: async (assignmentId: string): Promise<any> => {
+    const { data } = await api.post(`/assignments/${assignmentId}/accept`);
+    return data;
+  },
+
+  rejectAssignment: async (assignmentId: string): Promise<any> => {
+    const { data } = await api.post(`/assignments/${assignmentId}/reject`);
+    return data;
+  },
+
+  getNotifications: async (): Promise<any[]> => {
+    const { data } = await api.get("/agents/notifications");
+    return data.data;
   }
 };

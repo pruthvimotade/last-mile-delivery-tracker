@@ -6,6 +6,7 @@ import { orderRouter } from "../modules/order";
 import { assignmentRouter } from "../modules/assignment";
 import { trackingRouter } from "../modules/tracking";
 import { adminRouter } from "../modules/admin";
+import { agentRouter } from "./agent.routes";
 
 /**
  * Single point where every feature module's router gets mounted.
@@ -20,3 +21,4 @@ router.use("/orders", orderRouter);
 router.use("/assignments", assignmentRouter);
 router.use("/tracking", trackingRouter);
 router.use("/admin", adminRouter);
+router.use("/agents", agentRouter);

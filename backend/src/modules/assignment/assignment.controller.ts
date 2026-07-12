@@ -80,3 +80,31 @@ export async function getCandidates(req: Request, res: Response): Promise<void> 
     data: candidates,
   });
 }
+
+/**
+ * POST /api/v1/assignments/:id/accept
+ */
+export async function acceptAssignment(req: Request, res: Response): Promise<void> {
+  const { id } = req.params;
+  const result = await assignmentService.acceptAssignment(id);
+
+  res.status(200).json({
+    success: true,
+    message: "Assignment accepted successfully",
+    data: result,
+  });
+}
+
+/**
+ * POST /api/v1/assignments/:id/reject
+ */
+export async function rejectAssignment(req: Request, res: Response): Promise<void> {
+  const { id } = req.params;
+  const result = await assignmentService.rejectAssignment(id);
+
+  res.status(200).json({
+    success: true,
+    message: "Assignment rejected and reassigned successfully",
+    data: result,
+  });
+}

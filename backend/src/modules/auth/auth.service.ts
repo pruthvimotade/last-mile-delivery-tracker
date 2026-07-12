@@ -83,10 +83,10 @@ export const authService = {
 
     const user = await this.createUser(input);
 
-    // Generate secure verification token
-    const token = crypto.randomBytes(32).toString("hex");
-    const tokenHash = hashToken(token);
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours expiration
+    // Generate 6-digit OTP code
+    const otp = crypto.randomInt(100000, 999999).toString();
+    const tokenHash = hashToken(otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiration
 
     await prisma.user.update({
       where: { id: user.id },
@@ -96,12 +96,81 @@ export const authService = {
       },
     });
 
-    // Send verification email
-    await emailService.sendVerificationEmail(user.email, user.name, token);
+    // Send OTP email
+    await emailService.sendOtpEmail(user.email, user.name, otp);
 
     return {
       user,
     };
+  },
+
+  /**
+   * Verify account using 6-digit OTP code.
+   */
+  async verifyOtp(email: string, otp: string): Promise<void> {
+    const tokenHash = hashToken(otp);
+    const user = await prisma.user.findFirst({
+      where: {
+        email,
+        verificationTokenHash: tokenHash,
+        verificationExpiresAt: { gt: new Date() },
+      },
+    });
+
+    if (!user) {
+      throw ApiError.badRequest("Invalid or expired OTP code");
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        isVerified: true,
+        verificationTokenHash: null,
+        verificationExpiresAt: null,
+      },
+    });
+
+    logger.info({ userId: user.id, email: user.email }, "User verified email via OTP successfully");
+  },
+
+  /**
+   * Resend verification OTP code (rate-limited to 1 request per 60s per email).
+   */
+  async resendOtp(email: string): Promise<void> {
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      // Return silent success to avoid email enumeration
+      logger.warn({ email }, "Resend OTP requested for non-existent email");
+      return;
+    }
+
+    if (user.isVerified) {
+      throw ApiError.badRequest("Email is already verified");
+    }
+
+    // Rate-limit: Check if existing OTP has been sent less than 60 seconds ago.
+    if (user.verificationExpiresAt) {
+      const sentAt = new Date(user.verificationExpiresAt.getTime() - 10 * 60 * 1000);
+      const secondsSinceSent = (Date.now() - sentAt.getTime()) / 1000;
+      if (secondsSinceSent < 60) {
+        throw ApiError.badRequest(`Please wait ${Math.ceil(60 - secondsSinceSent)} seconds before requesting another code.`);
+      }
+    }
+
+    const otp = crypto.randomInt(100000, 999999).toString();
+    const tokenHash = hashToken(otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiration
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        verificationTokenHash: tokenHash,
+        verificationExpiresAt: expiresAt,
+      },
+    });
+
+    await emailService.sendOtpEmail(user.email, user.name, otp);
+    logger.info({ userId: user.id, email: user.email }, "Verification OTP resent successfully");
   },
 
   /**

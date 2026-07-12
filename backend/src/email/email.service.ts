@@ -117,5 +117,18 @@ export const emailService = {
     } catch (error) {
       logger.error({ err: error, to }, "Failed to send admin alert email");
     }
+  },
+
+  async sendOtpEmail(to: string, name: string, otp: string): Promise<void> {
+    const html = templates.otp(name, otp);
+    try {
+      await smtpProvider.send({
+        to,
+        subject: "Confirm Your Email - Last Mile Logistics",
+        html,
+      });
+    } catch (error) {
+      logger.error({ err: error, to }, "Failed to send OTP verification email");
+    }
   }
 };

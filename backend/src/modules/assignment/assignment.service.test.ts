@@ -20,6 +20,8 @@ vi.mock("./assignment.repository", () => ({
     findOrderForAssignment: vi.fn(),
     findAvailableAgents: vi.fn(),
     createAssignment: vi.fn(),
+    createReassignment: vi.fn(),
+    acceptAssignment: vi.fn(),
     findAgentStatus: vi.fn(),
   },
 }));
@@ -31,11 +33,12 @@ vi.mock("../../config/logger.config", () => ({
 vi.mock("../notification", () => ({
   notificationService: {
     sendAgentAssigned: vi.fn().mockResolvedValue(undefined),
+    sendStatusUpdate: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
-vi.mock("../../lib/prisma", () => ({
-  prisma: {
+vi.mock("../../lib/prisma", () => {
+  const mockPrismaObj = {
     order: {
       findUnique: vi.fn().mockResolvedValue({
         id: "ord_1",
@@ -44,10 +47,33 @@ vi.mock("../../lib/prisma", () => ({
         widthCm: 20,
         heightCm: 20,
       }),
+      update: vi.fn(),
     },
-  },
-}));
+    assignment: {
+      findMany: vi.fn().mockResolvedValue([]),
+      findUnique: vi.fn(),
+      update: vi.fn(),
+      create: vi.fn(),
+    },
+    trackingEvent: {
+      create: vi.fn(),
+    },
+    user: {
+      findFirst: vi.fn().mockResolvedValue({ id: "admin-1", email: "admin@logistics.in" }),
+      findUnique: vi.fn(),
+    },
+    agentStatus: {
+      findMany: vi.fn().mockResolvedValue([]),
+      update: vi.fn(),
+    },
+    $transaction: vi.fn((fn) => fn(mockPrismaObj)),
+  };
+  return {
+    prisma: mockPrismaObj,
+  };
+});
 
+import { prisma } from "../../lib/prisma";
 import { assignmentService } from "./assignment.service";
 import { assignmentRepository } from "./assignment.repository";
 import type { AgentCandidate } from "./assignment.types";
@@ -96,7 +122,7 @@ function makeAgent(
     capacity = 5,
     activeOrders = 0,
     availability = "ONLINE",
-    lastSeenMinutesAgo = 10,
+    lastSeenMinutesAgo = 1,
     rating = 5.0,
     acceptanceRate = 100,
     vehicleType = "BIKE",
@@ -140,6 +166,7 @@ function mockCreateAssignment(agentId: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(assignmentRepository.findOrderForAssignment).mockResolvedValue(makeOrder());
+  vi.mocked(assignmentRepository.findAvailableAgents).mockResolvedValue([]);
 });
 
 // ── Test Suite ─────────────────────────────────────────────────────────────────
@@ -302,6 +329,83 @@ describe("assignmentService.autoAssign — scoring engine", () => {
       await expect(
         assignmentService.autoAssign("order-1", "admin-1"),
       ).rejects.toMatchObject({ statusCode: 404 });
+    });
+  });
+
+  describe("Dynamic Assignment Extensions", () => {
+    it("autoAssign retry with radius expansion (base -> 2x -> 3x)", async () => {
+      const mockAgentObj = makeAgent("agent-far", 18.60, 73.90);
+      
+      vi.mocked(assignmentRepository.findAvailableAgents)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([mockAgentObj]);
+      
+      mockCreateAssignment("agent-far");
+
+      await assignmentService.autoAssign("order-1", "admin-1");
+
+      expect(assignmentRepository.findAvailableAgents).toHaveBeenCalledTimes(3);
+      expect(assignmentRepository.createAssignment).toHaveBeenCalledWith(
+        expect.objectContaining({ agentId: "agent-far" }),
+      );
+    });
+
+    it("penalizes stale agents (>5 minutes last seen) and excludes them from auto-assignment", async () => {
+      const activeAgent = makeAgent("agent-online", 18.52, 73.85, { lastSeenMinutesAgo: 2 });
+      const staleAgent = makeAgent("agent-stale", 18.52, 73.85, { lastSeenMinutesAgo: 10 });
+
+      vi.mocked(assignmentRepository.findAvailableAgents).mockResolvedValueOnce([activeAgent, staleAgent]);
+      mockCreateAssignment("agent-online");
+
+      await assignmentService.autoAssign("order-1", "admin-1");
+
+      expect(assignmentRepository.createAssignment).toHaveBeenCalledWith(
+        expect.objectContaining({ agentId: "agent-online" }),
+      );
+    });
+
+    it("excludes past assigned agents on reassignment", async () => {
+      const agentA = makeAgent("agent-a", 18.52, 73.85);
+      const agentB = makeAgent("agent-b", 18.52, 73.85);
+
+      vi.mocked(prisma.assignment.findMany).mockResolvedValueOnce([{ agentId: "agent-a" }] as any);
+
+      vi.mocked(assignmentRepository.findAvailableAgents).mockResolvedValueOnce([agentA, agentB]);
+      vi.mocked(assignmentRepository.createReassignment).mockResolvedValueOnce({} as any);
+
+      await assignmentService.reassign("order-1", { reason: "test reject" }, "admin-1");
+
+      expect(assignmentRepository.createReassignment).toHaveBeenCalledWith(
+        expect.objectContaining({ newAgentId: "agent-b" }),
+      );
+    });
+
+    it("falls back to safety queue if no eligible agents are left for reassignment", async () => {
+      const agentA = makeAgent("agent-a", 18.52, 73.85);
+      
+      vi.mocked(prisma.assignment.findMany).mockResolvedValueOnce([{ agentId: "agent-a" }] as any);
+      vi.mocked(assignmentRepository.findAvailableAgents).mockResolvedValueOnce([agentA]);
+      
+      const result = await assignmentService.reassign("order-1", { reason: "fallback test" }, "admin-1");
+
+      expect(result).toBeNull();
+      expect(prisma.order.update).toHaveBeenCalledWith({
+        where: { id: "order-1" },
+        data: { status: "PENDING" }
+      });
+    });
+
+    it("accepts a pending assignment", async () => {
+      vi.mocked(assignmentRepository.acceptAssignment).mockResolvedValueOnce({
+        id: "asg-1",
+        orderId: "ord-1",
+      } as any);
+
+      const result = await assignmentService.acceptAssignment("asg-1");
+
+      expect(assignmentRepository.acceptAssignment).toHaveBeenCalledWith("asg-1");
+      expect(result.id).toBe("asg-1");
     });
   });
 });

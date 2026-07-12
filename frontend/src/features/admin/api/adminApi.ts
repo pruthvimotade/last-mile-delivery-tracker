@@ -3,12 +3,20 @@ import type { OrderWithTracking, TrackingEvent } from "../../tracking/api/tracki
 
 export interface AggregatedAdminData {
   stats: {
+    totalOrders: number;
     todaysOrders: number;
     delivered: number;
-    inTransit: number;
+    deliveredOrders: number;
+    pendingOrders: number;
+    assignedOrders: number;
+    outForDelivery: number;
     failedDeliveries: number;
+    activeAgents: number;
     availableAgents: number;
+    totalAgents: number;
+    totalCustomers: number;
     revenue: number;
+    zoneSaturations: Array<{ zoneId: string; zoneName: string; ratio: number; isSaturated: boolean }>;
   };
   recentOrders: OrderWithTracking[];
   recentAssignments: any[];

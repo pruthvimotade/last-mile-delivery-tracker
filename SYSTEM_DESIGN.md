@@ -45,3 +45,29 @@ Key models include:
 ## 6. Deployment
 - **Backend Deployment**: Ready for platforms like Render or Railway. Configuration via `render.yaml`.
 - **Frontend Deployment**: Configured for Vercel with SPA routing rewrites via `vercel.json`.
+
+## 7. Version 2.0 Upgrade Enhancements
+
+### 7.1. Intelligent Pricing Engine
+- Enforces zone-based billing (`INTRA_ZONE`, `INTER_ZONE`) matching specific order types (`B2B`, `B2C`) and billable weights.
+- Incorporates extra weight fees using `perUnitPrice` for weights exceeding the matched rate card's `maxWeight`.
+- Degrades gracefully to Google Road/Haversine distance-based pricing if zones are missing, setting the `pricingSource` property to `fallback_distance`.
+
+### 7.2. Gmail-based OTP Verification
+- Replaces link-based registration activation with a 6-digit OTP mail verification flow.
+- Enforces an email-scoped 60-second cooldown rate limit on resending verification codes.
+
+### 7.3. Transactional Notifications & Auditing
+- Dispatches transactional updates to both customers (status, updates, rescheduling) and agents (assignments, cancellations, de-assignment, admin overrides) via SMTP.
+- Logs all outgoing Email and SMS alerts to the `Notification` table to maintain a detailed message dispatch audit history.
+
+### 7.4. Dynamic Agent Assignment
+- Sets a 90-second response deadline (`respondByAt`) on new assignments which start in `PENDING` state.
+- Supports active accept/reject actions for agents. Rejections or timeout expirations trigger automatic reassignment.
+- Incorporates a 3x search radius expansion fallback (base -> 2x -> 3x) during auto-assignment.
+- Applies a -50 point penalty to stale agents (>5 minutes last seen) and excludes them from auto-assignments.
+- Reverts orders to the `PENDING` queue if no suitable online agent is found, alerting administrators.
+- Triggers zone saturation alerts if more than 80% of active zone agents are at capacity.
+
+### 7.5. Twilio SMS Integration
+- Replaces mock logger SMS dispatches with a production-ready Twilio client, falling back cleanly to log files if configuration keys are missing.

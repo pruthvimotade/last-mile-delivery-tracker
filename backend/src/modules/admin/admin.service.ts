@@ -1,6 +1,20 @@
 import { prisma } from "../../lib/prisma";
 import { ApiError } from "../../utils/ApiError";
 
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371; // Earth's radius in km
+  const dLat = (lat2 - lat1) * (Math.PI / 180);
+  const dLng = (lng2 - lng1) * (Math.PI / 180);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * (Math.PI / 180)) *
+      Math.cos(lat2 * (Math.PI / 180)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
 export const adminService = {
   // Zones
   async getZones() {
@@ -109,9 +123,11 @@ export const adminService = {
       todaysOrders,
       deliveredOrders,
       pendingOrders,
-      inTransit,
+      assignedOrders,
+      outForDelivery,
       failedDeliveries,
       activeAgents,
+      availableAgents,
       totalAgents,
       totalCustomers,
       revenueResult,
@@ -120,10 +136,10 @@ export const adminService = {
       prisma.order.count({ where: { createdAt: { gte: startOfToday } } }),
       prisma.order.count({ where: { status: 'DELIVERED' } }),
       prisma.order.count({ where: { status: 'PENDING' } }),
-      prisma.order.count({
-        where: { status: { in: ['ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'] } },
-      }),
+      prisma.order.count({ where: { status: 'ASSIGNED' } }),
+      prisma.order.count({ where: { status: 'OUT_FOR_DELIVERY' } }),
       prisma.order.count({ where: { status: 'FAILED' } }),
+      prisma.agentStatus.count({ where: { availability: { not: 'OFFLINE' } } }),
       prisma.agentStatus.count({ where: { availability: 'ONLINE' } }),
       prisma.user.count({ where: { role: 'AGENT' } }),
       prisma.user.count({ where: { role: 'CUSTOMER' } }),
@@ -157,6 +173,53 @@ export const adminService = {
       include: { order: true }
     });
 
+    // Zone Saturation calculation
+    const zones = await prisma.zone.findMany();
+    const zoneSaturations: Array<{ zoneId: string; zoneName: string; ratio: number; isSaturated: boolean }> = [];
+
+    const areas = await prisma.area.findMany({
+      select: { id: true, zoneId: true, latitude: true, longitude: true }
+    });
+    const onlineAgents = await prisma.agentStatus.findMany({
+      where: { availability: "ONLINE" }
+    });
+
+    for (const z of zones) {
+      const agents = onlineAgents.filter(agent => {
+        if (agent.latitude === null || agent.longitude === null) return false;
+        let minDistance = Infinity;
+        let closestAreaZoneId = null;
+
+        for (const area of areas) {
+          if (area.latitude === null || area.longitude === null) continue;
+          const dist = haversineKm(
+            Number(agent.latitude),
+            Number(agent.longitude),
+            Number(area.latitude),
+            Number(area.longitude)
+          );
+          if (dist < minDistance) {
+            minDistance = dist;
+            closestAreaZoneId = area.zoneId;
+          }
+        }
+        return closestAreaZoneId === z.id;
+      });
+
+      if (agents.length > 0) {
+        const overloadedCount = agents.filter(a => a.activeOrders >= a.capacity).length;
+        const ratio = overloadedCount / agents.length;
+        if (ratio > 0.8) {
+          zoneSaturations.push({
+            zoneId: z.id,
+            zoneName: z.name,
+            ratio,
+            isSaturated: true
+          });
+        }
+      }
+    }
+
     return {
       stats: {
         revenue: revenueResult._sum.calculatedPrice ? Number(revenueResult._sum.calculatedPrice) : 0,
@@ -165,13 +228,15 @@ export const adminService = {
         deliveredOrders,
         delivered: deliveredOrders,
         pendingOrders,
-        inTransit,
+        assignedOrders,
+        outForDelivery,
         failedDeliveries,
         activeAgents,
-        availableAgents: activeAgents,
+        availableAgents,
         totalAgents,
         totalCustomers,
         dateRange,
+        zoneSaturations,
       },
       recentOrders,
       recentAssignments,
@@ -184,7 +249,7 @@ export const adminService = {
     const order = await prisma.order.findUnique({ where: { id: orderId } });
     if (!order) throw ApiError.notFound("Order not found");
 
-    return prisma.$transaction(async (tx) => {
+    const updatedOrder = await prisma.$transaction(async (tx) => {
       // Create override log
       await tx.statusOverrideLog.create({
         data: {
@@ -197,7 +262,7 @@ export const adminService = {
       });
 
       // Update Order
-      const updatedOrder = await tx.order.update({
+      const updated = await tx.order.update({
         where: { id: orderId },
         data: { status: toStatus },
       });
@@ -211,7 +276,46 @@ export const adminService = {
         }
       });
 
-      return updatedOrder;
+      // Fix agent capacity leak on terminal states during admin override
+      const terminalStates = ["DELIVERED", "FAILED", "CANCELLED", "RETURNED"];
+      if (terminalStates.includes(toStatus)) {
+        const assignment = await tx.assignment.findFirst({
+          where: { orderId, status: { in: ["ACCEPTED", "PENDING"] } },
+        });
+
+        if (assignment) {
+          const newAssignmentStatus = toStatus === "DELIVERED" ? "COMPLETED" : "CANCELLED";
+          await tx.assignment.update({
+            where: { id: assignment.id },
+            data: { status: newAssignmentStatus, completedAt: new Date() }
+          });
+
+          const agentStatus = await tx.agentStatus.findUnique({
+            where: { userId: assignment.agentId }
+          });
+
+          if (agentStatus && agentStatus.activeOrders > 0) {
+            const updatedActiveOrders = agentStatus.activeOrders - 1;
+            const newAvailability = (agentStatus.availability === "BUSY" && updatedActiveOrders < agentStatus.capacity) 
+              ? "ONLINE" 
+              : agentStatus.availability;
+
+            await tx.agentStatus.update({
+              where: { userId: assignment.agentId },
+              data: {
+                activeOrders: updatedActiveOrders,
+                availability: newAvailability
+              }
+            });
+          }
+        }
+      }
+
+      return updated;
     });
+
+    void notificationService.sendStatusUpdate(orderId);
+
+    return updatedOrder;
   }
 };

@@ -255,7 +255,7 @@ export const orderRepository = {
         assignments: { 
           some: { 
             agentId: params.agentId,
-            status: { in: ["ACCEPTED", "COMPLETED", "CANCELLED"] }
+            status: { in: ["PENDING", "ACCEPTED", "COMPLETED", "CANCELLED"] }
           } 
         } 
       });

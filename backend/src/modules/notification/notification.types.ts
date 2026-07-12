@@ -11,6 +11,7 @@ export interface NotificationLog {
   title: string;
   body: string;
   status: "PENDING" | "SENT" | "FAILED";
+  channel?: "EMAIL" | "SMS" | "PUSH" | "IN_APP";
 }
 
 export interface OrderNotificationContext {

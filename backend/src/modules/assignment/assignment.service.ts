@@ -49,6 +49,92 @@ function toRad(deg: number): number {
   return (deg * Math.PI) / 180;
 }
 
+// ─── Saturation & Expansion Helpers ─────────────────────────────────────────
+
+async function checkZoneSaturation(zoneId: string, zoneName: string) {
+  try {
+    const areas = await prisma.area.findMany({
+      select: { id: true, zoneId: true, latitude: true, longitude: true }
+    });
+    const onlineAgents = await prisma.agentStatus.findMany({
+      where: { availability: "ONLINE" }
+    });
+
+    const agents = onlineAgents.filter(agent => {
+      if (agent.latitude === null || agent.longitude === null) return false;
+      let minDistance = Infinity;
+      let closestAreaZoneId = null;
+
+      for (const area of areas) {
+        if (area.latitude === null || area.longitude === null) continue;
+        const dist = distanceKm(
+          Number(agent.latitude),
+          Number(agent.longitude),
+          Number(area.latitude),
+          Number(area.longitude)
+        );
+        if (dist < minDistance) {
+          minDistance = dist;
+          closestAreaZoneId = area.zoneId;
+        }
+      }
+      return closestAreaZoneId === zoneId;
+    });
+
+    if (agents.length === 0) return;
+
+    const overloadedCount = agents.filter(a => a.activeOrders >= a.capacity).length;
+    const saturationRatio = overloadedCount / agents.length;
+
+    if (saturationRatio > 0.8) {
+      logger.warn({ zoneId, zoneName, saturationRatio }, "ZONE SATURATION DETECTED: >80% agents are overloaded!");
+    }
+  } catch (error) {
+    logger.error({ error, zoneId }, "Error checking zone saturation");
+  }
+}
+
+async function findAvailableAgentsWithRadiusExpansion(params: {
+  pickupLatitude: number;
+  pickupLongitude: number;
+  baseRadius: number;
+}): Promise<{ agents: AgentCandidate[]; radiusUsed: number }> {
+  let radius = params.baseRadius;
+  let agents = await assignmentRepository.findAvailableAgents({
+    pickupLatitude: params.pickupLatitude,
+    pickupLongitude: params.pickupLongitude,
+    radiusKm: radius,
+  });
+
+  if (agents.length > 0) {
+    return { agents, radiusUsed: radius };
+  }
+
+  // Retry at 2x
+  radius = params.baseRadius * 2;
+  logger.info({ radius }, "No agents found at base radius, retrying at 2x radius");
+  agents = await assignmentRepository.findAvailableAgents({
+    pickupLatitude: params.pickupLatitude,
+    pickupLongitude: params.pickupLongitude,
+    radiusKm: radius,
+  });
+
+  if (agents.length > 0) {
+    return { agents, radiusUsed: radius };
+  }
+
+  // Retry at 3x
+  radius = params.baseRadius * 3;
+  logger.info({ radius }, "No agents found at 2x radius, retrying at 3x radius");
+  agents = await assignmentRepository.findAvailableAgents({
+    pickupLatitude: params.pickupLatitude,
+    pickupLongitude: params.pickupLongitude,
+    radiusKm: radius,
+  });
+
+  return { agents, radiusUsed: radius };
+}
+
 // ─── Scoring Engine ─────────────────────────────────────────────────────────
 
 function scoreAgent(
@@ -59,58 +145,60 @@ function scoreAgent(
   orderVolume = 0,
 ): ScoredAgent {
   // ── Distance Score (0–100) ─────────────────────────────────────────────
-  // Closer agents score higher. If no lat/lng on the agent, score 0.
   let distanceScore = 0;
-  let dist = 0;
+  let dist = 999999;
   if (agent.latitude !== null && agent.longitude !== null) {
     dist = haversineKm(
-      Number(agent.latitude),
-      Number(agent.longitude),
       pickupLat,
       pickupLng,
+      Number(agent.latitude),
+      Number(agent.longitude),
     );
-    distanceScore = Math.max(0, 100 * (1 - dist / MAX_DISTANCE_KM));
+    distanceScore = Math.max(0, 100 - (dist / 15) * 100);
   }
 
   // ── Active Deliveries Score (0–100) ────────────────────────────────────
-  // Less active is better.
-  const activeDeliveriesScore = agent.capacity > 0 
-    ? Math.max(0, (1 - agent.activeOrders / agent.capacity) * 100) 
-    : 100;
+  const activeDeliveriesScore = Math.max(
+    0,
+    100 - (agent.activeOrders / agent.capacity) * 100,
+  );
 
-  // ── Agent Rating Score (0–100) ─────────────────────────────────────────
-  const ratingScore = ((agent.rating ?? 5.0) / 5.0) * 100;
+  // ── Rating Score (0–100) ───────────────────────────────────────────────
+  const rating = agent.rating ?? 4.0;
+  const ratingScore = (rating / 5) * 100;
 
   // ── Acceptance Rate Score (0–100) ──────────────────────────────────────
-  const acceptanceRateScore = agent.acceptanceRate ?? 100.0;
+  const acceptanceRate = agent.acceptanceRate !== null && agent.acceptanceRate !== undefined ? Number(agent.acceptanceRate) : 0.85;
+  const acceptanceRateScore = acceptanceRate > 1.0 ? acceptanceRate : acceptanceRate * 100;
 
   // ── Vehicle Suitability Score (0–100) ──────────────────────────────────
-  const vehicle = (agent.vehicleType || "BIKE").toUpperCase();
   let vehicleSuitabilityScore = 100;
-  if (orderWeight > 20 || orderVolume > 50000) {
-    // Heavy / Large Package
-    if (vehicle === "TRUCK") vehicleSuitabilityScore = 100;
-    else if (vehicle === "VAN") vehicleSuitabilityScore = 80;
-    else vehicleSuitabilityScore = 10;
-  } else if (orderWeight > 5 || orderVolume > 10000) {
-    // Medium Package
-    if (vehicle === "VAN") vehicleSuitabilityScore = 100;
-    else if (vehicle === "TRUCK") vehicleSuitabilityScore = 70;
-    else vehicleSuitabilityScore = 40;
-  } else {
-    // Small / Light Package
-    if (vehicle === "BIKE") vehicleSuitabilityScore = 100;
-    else if (vehicle === "VAN") vehicleSuitabilityScore = 80;
-    else vehicleSuitabilityScore = 50;
+  if (agent.vehicleType) {
+    if (orderWeight > 100 || orderVolume > 1000000) {
+      if (["WALKING", "BICYCLE"].includes(agent.vehicleType)) {
+        vehicleSuitabilityScore = 0;
+      } else if (agent.vehicleType === "SCOOTER") {
+        vehicleSuitabilityScore = 30;
+      }
+    } else if (orderWeight > 20 || orderVolume > 200000) {
+      if (["WALKING", "BICYCLE"].includes(agent.vehicleType)) {
+        vehicleSuitabilityScore = 30;
+      }
+    }
   }
 
   // ── Weighted Total ─────────────────────────────────────────────────────
-  const totalScore =
+  let totalScore =
     distanceScore * WEIGHTS.DISTANCE +
     activeDeliveriesScore * WEIGHTS.ACTIVE_DELIVERIES +
     ratingScore * WEIGHTS.RATING +
     acceptanceRateScore * WEIGHTS.ACCEPTANCE_RATE +
     vehicleSuitabilityScore * WEIGHTS.VEHICLE_SUITABILITY;
+
+  const isStale = agent.lastSeenAt !== null && (Date.now() - agent.lastSeenAt.getTime()) > 5 * 60 * 1000;
+  if (isStale) {
+    totalScore = Math.max(0, totalScore - 50); // 50 point staleness penalty
+  }
 
   // Backward compatibility:
   const availabilityScore = agent.availability === "ONLINE" ? 100 : 0;
@@ -133,23 +221,15 @@ function scoreAgent(
     vehicleSuitabilityScore: +vehicleSuitabilityScore.toFixed(2),
     totalScore: +totalScore.toFixed(2),
     distanceKm: +dist.toFixed(2),
+    isStale,
   };
 }
 
 // ─── Service ────────────────────────────────────────────────────────────────
 
-
-
 export const assignmentService = {
   /**
    * AUTO ASSIGNMENT
-   *
-   * 1. Fetch order & validate status
-   * 2. Fetch all ONLINE agents
-   * 3. Filter to agents in the pickup zone (via lat/lng within zone areas)
-   * 4. Score each agent
-   * 5. Pick the highest-scoring agent
-   * 6. Create assignment + update order + tracking event (transactional)
    */
   async autoAssign(orderId: string, assignedById: string): Promise<AssignmentResult> {
     // ── 1. Fetch and validate order ─────────────────────────────────────
@@ -163,8 +243,7 @@ export const assignmentService = {
       );
     }
 
-    // ── 2. Resolve pickup coordinates (from area centroid) ────────────────
-    // Filter candidates by zone if pickupArea exists
+    // ── 2. Resolve pickup coordinates ───────────────────────────────────
     let pickupZone = null;
     if (order.pickupArea) {
       pickupZone = order.pickupArea.zone;
@@ -177,56 +256,66 @@ export const assignmentService = {
     const pickupLat = Number(order.pickupLatitude);
     const pickupLng = Number(order.pickupLongitude);
 
-    // Fetch the full order to get dimensions/weights for vehicle suitability
     const fullOrder = await prisma.order.findUnique({
       where: { id: orderId }
     });
     const orderWeight = fullOrder ? Number(fullOrder.actualWeight) : 0;
     const orderVolume = fullOrder ? Number(fullOrder.lengthCm || 0) * Number(fullOrder.widthCm || 0) * Number(fullOrder.heightCm || 0) : 0;
 
-    // ── 3. Fetch nearby available agents ──────────────────────────────
-    const availableAgents = await assignmentRepository.findAvailableAgents({
+    // ── 3. Fetch nearby available agents with radius expansion ──────────
+    const { agents: availableAgents, radiusUsed } = await findAvailableAgentsWithRadiusExpansion({
       pickupLatitude: pickupLat,
       pickupLongitude: pickupLng,
-      radiusKm: env.AGENT_ASSIGNMENT_RADIUS_KM,
+      baseRadius: env.AGENT_ASSIGNMENT_RADIUS_KM,
     });
 
-    if (availableAgents.length === 0) {
+    const pastAssignments = await prisma.assignment.findMany({
+      where: { orderId },
+      select: { agentId: true }
+    });
+    const excludedAgentIds = pastAssignments.map(a => a.agentId);
+
+    // Check if agents exist but all are at capacity
+    const eligibleCapacity = availableAgents.filter(a => a.availability === "ONLINE" && a.capacity > a.activeOrders);
+    if (availableAgents.length > 0 && eligibleCapacity.length === 0) {
       let adminEmail = "admin@logistics.in";
-      try {
-        if (prisma && prisma.user) {
-          const adminUser = await prisma.user.findFirst({ where: { role: "ADMIN" } });
-          if (adminUser?.email) adminEmail = adminUser.email;
-        }
-      } catch (e) {}
-      void emailService.sendAdminAlert(adminEmail, "No Agent Available", `No online agents found in the area for order #${order.orderNumber}.`);
-      throw ApiError.badRequest("No available agents found");
+      const adminUser = await prisma.user.findFirst({ where: { role: "ADMIN" } });
+      if (adminUser?.email) adminEmail = adminUser.email;
+      void emailService.sendAdminAlert(
+        adminEmail,
+        "No Agent Available",
+        `All online agents in the area are at full capacity for order #${order.orderNumber}.`
+      );
+      throw ApiError.badRequest("All agents are at full capacity");
     }
 
-    // ── 4. Filter agents with remaining capacity & matching zone ────────
+    // ── 4. Filter agents with capacity, non-stale, and not excluded ─────
     const eligibleAgents = availableAgents.filter((a) => {
       const hasCapacity = a.availability === "ONLINE" && a.capacity > a.activeOrders;
-      return hasCapacity;
+      const isAgentStale = a.lastSeenAt !== null && (Date.now() - a.lastSeenAt.getTime()) > 5 * 60 * 1000;
+      const isExcluded = excludedAgentIds.includes(a.userId);
+      return hasCapacity && !isAgentStale && !isExcluded;
     });
 
     if (eligibleAgents.length === 0) {
       let adminEmail = "admin@logistics.in";
-      try {
-        if (prisma && prisma.user) {
-          const adminUser = await prisma.user.findFirst({ where: { role: "ADMIN" } });
-          if (adminUser?.email) adminEmail = adminUser.email;
-        }
-      } catch (e) {}
-      void emailService.sendAdminAlert(adminEmail, "No Agent Available", `All online agents in the area are at full capacity for order #${order.orderNumber}.`);
-      throw ApiError.badRequest("All agents are at full capacity");
+      const adminUser = await prisma.user.findFirst({ where: { role: "ADMIN" } });
+      if (adminUser?.email) adminEmail = adminUser.email;
+      
+      void emailService.sendAdminAlert(
+        adminEmail,
+        "No Agent Available",
+        `No online, non-stale agents found within expanded search (up to 3x radius) for order #${order.orderNumber}.`
+      );
+      throw ApiError.badRequest("No available agents found within expanded search");
     }
 
-    // ── 5. Score agents using real pickup coordinates ─────────────────
+    // ── 5. Score eligible agents ───────────────────────────────────────
     const scoredAgents = eligibleAgents.map((agent) =>
       scoreAgent(agent, pickupLat, pickupLng, orderWeight, orderVolume),
     );
 
-    // ── 6. Pick highest-scoring agent ────────────────────────────────
+    // ── 6. Pick highest-scoring agent ─────────────────────────────────
     scoredAgents.sort((a, b) => b.totalScore - a.totalScore);
     const best = scoredAgents[0];
 
@@ -255,9 +344,13 @@ export const assignmentService = {
       "Auto-assignment: agent selected",
     );
 
-    // ── 6. Create assignment (transactional) ────────────────────────────
+    // Trigger zone saturation check
+    if (order.pickupArea) {
+      void checkZoneSaturation(order.pickupArea.zone.id, order.pickupArea.zone.name);
+    }
+
     const reason =
-      `Auto-assigned. Score: ${best.totalScore} ` +
+      `Auto-assigned. Radius used: ${radiusUsed}km. Score: ${best.totalScore} ` +
       `(dist: ${best.distanceScore}, avail: ${best.availabilityScore}, ` +
       `cap: ${best.capacityScore}, idle: ${best.idleTimeScore}). ` +
       `Zone: ${pickupZone?.code || 'DISTANCE_BASED'}. Candidates: ${scoredAgents.length}.`;
@@ -277,17 +370,12 @@ export const assignmentService = {
 
   /**
    * MANUAL ASSIGNMENT
-   *
-   * 1. Validate order exists and is assignable
-   * 2. Validate agent exists, is active, is ONLINE, has capacity
-   * 3. Create assignment + update order + tracking event (transactional)
    */
   async manualAssign(
     orderId: string,
     agentId: string,
     assignedById: string,
   ): Promise<AssignmentResult> {
-    // ── 1. Validate order ───────────────────────────────────────────────
     const order = await assignmentRepository.findOrderForAssignment(orderId);
     if (!order) {
       throw ApiError.notFound("Order not found");
@@ -298,7 +386,6 @@ export const assignmentService = {
       );
     }
 
-    // ── 2. Validate agent ───────────────────────────────────────────────
     const agent = await assignmentRepository.findAgentStatus(agentId);
     if (!agent) {
       throw ApiError.notFound("Agent not found or not active");
@@ -338,7 +425,6 @@ export const assignmentService = {
       "Manual assignment: agent assigned",
     );
 
-    // ── 3. Create assignment (transactional) ────────────────────────────
     const assignment = await assignmentRepository.createAssignment({
       orderId,
       agentId,
@@ -368,7 +454,8 @@ export const assignmentService = {
     orderId: string,
     input: { agentId?: string; reason: string },
     callerId: string,
-  ): Promise<AssignmentResult> {
+    oldAssignmentStatus?: any,
+  ): Promise<any> {
     const order = await assignmentRepository.findOrderForAssignment(orderId);
     if (!order) {
       throw ApiError.notFound("Order not found");
@@ -390,19 +477,70 @@ export const assignmentService = {
       const pickupLat = Number(order.pickupLatitude);
       const pickupLng = Number(order.pickupLongitude);
 
-      const availableAgents = await assignmentRepository.findAvailableAgents({
+      const { agents: availableAgents, radiusUsed } = await findAvailableAgentsWithRadiusExpansion({
         pickupLatitude: pickupLat,
         pickupLongitude: pickupLng,
-        radiusKm: env.AGENT_ASSIGNMENT_RADIUS_KM,
+        baseRadius: env.AGENT_ASSIGNMENT_RADIUS_KM,
       });
 
-      // Filter out agents with full capacity
-      const eligibleAgents = availableAgents.filter(
-        (a) => a.availability === "ONLINE" && a.capacity > a.activeOrders,
-      );
+      const pastAssignments = await prisma.assignment.findMany({
+        where: { orderId },
+        select: { agentId: true }
+      });
+      const excludedAgentIds = pastAssignments.map(a => a.agentId);
+
+      // Filter: ONLINE, has capacity, not stale, not excluded
+      const eligibleAgents = availableAgents.filter((a) => {
+        const hasCapacity = a.availability === "ONLINE" && a.capacity > a.activeOrders;
+        const isAgentStale = a.lastSeenAt !== null && (Date.now() - a.lastSeenAt.getTime()) > 5 * 60 * 1000;
+        const isExcluded = excludedAgentIds.includes(a.userId);
+        return hasCapacity && !isAgentStale && !isExcluded;
+      });
 
       if (eligibleAgents.length === 0) {
-        throw ApiError.badRequest("No agents available for auto-reassignment in this area");
+        // SAFETY FALLBACK: Revert order back to CONFIRMED/PENDING queue
+        await prisma.$transaction(async (tx) => {
+          const activeAssignments = await tx.assignment.findMany({
+            where: { orderId, status: { in: ["ACCEPTED", "PENDING"] } }
+          });
+          const activeAssignment = activeAssignments[0];
+          if (activeAssignment) {
+            await tx.assignment.update({
+              where: { id: activeAssignment.id },
+              data: { status: oldAssignmentStatus || "REASSIGNED" }
+            });
+            await tx.agentStatus.update({
+              where: { userId: activeAssignment.agentId },
+              data: { activeOrders: { decrement: 1 } }
+            });
+          }
+
+          await tx.order.update({
+            where: { id: orderId },
+            data: { status: "PENDING" }
+          });
+
+          await tx.trackingEvent.create({
+            data: {
+              orderId,
+              status: "PENDING",
+              description: `Reassignment failed: No eligible agents available. Reason: ${input.reason}. Returned to queue.`,
+            }
+          });
+        });
+
+        let adminEmail = "admin@logistics.in";
+        const adminUser = await prisma.user.findFirst({ where: { role: "ADMIN" } });
+        if (adminUser?.email) adminEmail = adminUser.email;
+        void emailService.sendAdminAlert(
+          adminEmail,
+          "Reassignment Failed",
+          `Order #${order.orderNumber} returned to queue: No online, non-stale agents found.`
+        );
+
+        logger.warn({ orderId, reason: input.reason }, "Reassignment failed: no agents. Order returned to queue.");
+        
+        return null;
       }
 
       const scoredAgents = eligibleAgents.map((agent) =>
@@ -414,7 +552,7 @@ export const assignmentService = {
 
       targetAgentId = best.agent.userId;
       assignmentScore = best.totalScore;
-      finalReason = `Auto-reassigned. Reason: ${input.reason}. Score: ${best.totalScore}`;
+      finalReason = `Auto-reassigned. Reason: ${input.reason}. Radius: ${radiusUsed}km. Score: ${best.totalScore}`;
 
       logger.info(
         {
@@ -442,6 +580,7 @@ export const assignmentService = {
       assignedById: callerId,
       score: assignmentScore,
       reason: finalReason,
+      oldAssignmentStatus,
     });
 
     logger.info(
@@ -461,6 +600,39 @@ export const assignmentService = {
     void notificationService.sendAgentAssigned(orderId);
 
     return assignment;
+  },
+
+  /**
+   * Transition assignment status from PENDING to ACCEPTED.
+   */
+  async acceptAssignment(assignmentId: string): Promise<AssignmentResult> {
+    const result = await assignmentRepository.acceptAssignment(assignmentId);
+    void notificationService.sendStatusUpdate(result.orderId);
+    return result;
+  },
+
+  /**
+   * Transition assignment status from PENDING to REJECTED and auto-reassign.
+   */
+  async rejectAssignment(assignmentId: string): Promise<any> {
+    const assignment = await prisma.assignment.findUnique({
+      where: { id: assignmentId }
+    });
+
+    if (!assignment) {
+      throw ApiError.notFound("Assignment not found");
+    }
+
+    if (assignment.status !== "PENDING") {
+      throw ApiError.badRequest(`Assignment is already ${assignment.status}`);
+    }
+
+    return this.reassign(
+      assignment.orderId,
+      { reason: "Agent rejected the assignment" },
+      assignment.assignedById,
+      "REJECTED"
+    );
   },
 
   /**

@@ -81,6 +81,21 @@ export const pricingRepository = {
 
     if (weightRanged) return weightRanged;
 
+    // Try to find a card where weight exceeds the max weight (i.e. weight is above the range)
+    const weightExceeded = await prisma.rateCard.findFirst({
+      where: {
+        rateType,
+        orderType,
+        isActive: true,
+        minWeight: { lte: billableWeight },
+        maxWeight: { lt: billableWeight },
+      },
+      select: rateCardSelect,
+      orderBy: { maxWeight: "desc" },
+    });
+
+    if (weightExceeded) return weightExceeded;
+
     // Fallback: a card with no weight constraints
     return prisma.rateCard.findFirst({
       where: {

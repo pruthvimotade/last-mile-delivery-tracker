@@ -2,12 +2,16 @@ import { Router } from "express";
 import { asyncHandler } from "../../utils/asyncHandler";
 import { validate } from "../../middlewares/validate.middleware";
 import { authenticate, authorize } from "../auth";
-import { autoAssign, manualAssign, reassign, getCandidates } from "./assignment.controller";
+import { autoAssign, manualAssign, reassign, getCandidates, acceptAssignment, rejectAssignment } from "./assignment.controller";
 import { orderIdParamSchema, manualAssignSchema, reassignSchema } from "./assignment.validation";
 
 export const assignmentRouter = Router();
 
-// All assignment routes require authentication + ADMIN role
+// Routes accessible by delivery agents
+assignmentRouter.post("/:id/accept", authenticate, asyncHandler(acceptAssignment));
+assignmentRouter.post("/:id/reject", authenticate, asyncHandler(rejectAssignment));
+
+// All subsequent assignment routes require ADMIN role
 assignmentRouter.use(authenticate, authorize("ADMIN"));
 
 // GET /api/v1/assignments/candidates/:orderId

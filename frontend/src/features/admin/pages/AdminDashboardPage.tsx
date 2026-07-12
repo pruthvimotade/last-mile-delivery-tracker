@@ -57,6 +57,22 @@ export function AdminDashboardPage() {
         <p className="text-muted-foreground">Monitor platform logistics, performance, and revenue in real-time.</p>
       </div>
 
+      {data.stats.zoneSaturations && data.stats.zoneSaturations.length > 0 && (
+        <div className="space-y-3">
+          {data.stats.zoneSaturations.map((sat: any) => (
+            <div key={sat.zoneId} className="flex items-center gap-3 p-4 bg-amber-500/10 border border-amber-500/20 text-amber-200 rounded-2xl shadow-lg shadow-amber-500/5">
+              <span className="relative flex h-3.5 w-3.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-amber-500"></span>
+              </span>
+              <span className="text-sm font-semibold">
+                Zone Saturation Alert: "{sat.zoneName}" is overloaded! Over 80% of active agents are currently at full capacity.
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
       <DashboardStats stats={data.stats} />
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">

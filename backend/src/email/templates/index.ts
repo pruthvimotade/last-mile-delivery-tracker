@@ -290,5 +290,18 @@ export const templates = {
       </table>
     `;
     return wrapBaseTemplate(`ADMIN ALERT: ${title}`, html);
+  },
+
+  otp(name: string, code: string): string {
+    const html = `
+      <h2 class="title">Verify Your Email Address</h2>
+      <p class="text">Hello ${name},</p>
+      <p class="text">Thank you for registering on our platform. Please enter the following 6-digit verification code to confirm your email address and activate your account:</p>
+      <div style="font-size: 32px; font-weight: 800; text-align: center; letter-spacing: 4px; margin: 24px 0; padding: 12px; background-color: #f1f5f9; border-radius: 8px; color: #0f172a;">
+        ${code}
+      </div>
+      <p class="text">This code will expire in 10 minutes. If you did not request this registration, you can safely ignore this email.</p>
+    `;
+    return wrapBaseTemplate("Confirm Your Email - OTP", html);
   }
 };

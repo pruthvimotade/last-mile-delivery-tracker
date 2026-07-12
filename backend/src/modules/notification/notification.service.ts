@@ -6,14 +6,15 @@ import { smsProvider } from "./sms.provider";
 
 async function processNotification(orderId: string, subjectPrefix: string) {
   try {
-    // 1. Fetch order and relations
+    // 1. Fetch order and relations (including PENDING and ACCEPTED assignments)
     const order = await prisma.order.findUnique({
       where: { id: orderId },
       include: {
         customer: true,
         assignments: {
-          where: { status: "ACCEPTED" },
+          where: { status: { in: ["ACCEPTED", "PENDING"] } },
           include: { agent: true },
+          orderBy: { assignedAt: "desc" },
           take: 1
         }
       },
@@ -38,6 +39,9 @@ async function processNotification(orderId: string, subjectPrefix: string) {
     const adminUser = await prisma.user.findFirst({ where: { role: "ADMIN" } });
     const adminEmail = adminUser?.email || "admin@logistics.in";
 
+    // Check if it's an admin override
+    const isOverride = trackingEvents[0]?.description?.includes("Status overridden by Admin") || false;
+
     // 3. Dispatch transactional emails
     
     // A. Customer Notifications
@@ -52,6 +56,14 @@ async function processNotification(orderId: string, subjectPrefix: string) {
           order.calculatedPrice ? Number(order.calculatedPrice) : 0,
           order.id
         );
+
+        await notificationRepository.logNotification({
+          userId: order.customerId,
+          title: `Order Created - Order #${order.orderNumber}`,
+          body: `Email dispatched to ${order.customer.email} for order creation`,
+          status: "SENT",
+          channel: "EMAIL",
+        });
       } else {
         // Status update transaction
         const estDelivery = order.estimatedDuration 
@@ -66,6 +78,14 @@ async function processNotification(orderId: string, subjectPrefix: string) {
           estDelivery,
           order.id
         );
+
+        await notificationRepository.logNotification({
+          userId: order.customerId,
+          title: `${subjectPrefix} - Order #${order.orderNumber}`,
+          body: `Email and updates dispatched to ${order.customer.email} for status ${currentStatus}`,
+          status: "SENT",
+          channel: "EMAIL",
+        });
       }
     }
 
@@ -81,9 +101,17 @@ async function processNotification(orderId: string, subjectPrefix: string) {
         order.pickupContact || order.customer.phone || "N/A"
       );
 
+      await notificationRepository.logNotification({
+        userId: activeAgent.id,
+        title: `New Assignment - Order #${order.orderNumber}`,
+        body: `Email dispatched to ${activeAgent.email} for order assignment`,
+        status: "SENT",
+        channel: "EMAIL",
+      });
+
       // Check if this was a reassignment to notify the previous agent
       const previousAssignments = await prisma.assignment.findMany({
-        where: { orderId, status: "REASSIGNED" },
+        where: { orderId, status: { in: ["REASSIGNED", "EXPIRED", "REJECTED"] } },
         orderBy: { assignedAt: "desc" },
         include: { agent: true },
         take: 1
@@ -98,6 +126,14 @@ async function processNotification(orderId: string, subjectPrefix: string) {
           "N/A",
           "N/A"
         );
+
+        await notificationRepository.logNotification({
+          userId: prevAgent.id,
+          title: `Reassigned Away - Order #${order.orderNumber}`,
+          body: `Email dispatched to ${prevAgent.email} for de-assignment`,
+          status: "SENT",
+          channel: "EMAIL",
+        });
       }
     }
 
@@ -111,6 +147,54 @@ async function processNotification(orderId: string, subjectPrefix: string) {
         "N/A",
         "N/A"
       );
+
+      await notificationRepository.logNotification({
+        userId: activeAgent.id,
+        title: `Order Cancelled - Order #${order.orderNumber}`,
+        body: `Email dispatched to ${activeAgent.email} for cancellation`,
+        status: "SENT",
+        channel: "EMAIL",
+      });
+    }
+
+    if (currentStatus === "RESCHEDULED" && activeAgent?.email) {
+      // Notify active agent that delivery is rescheduled
+      await emailService.sendAgentAssignmentEmail(
+        activeAgent.email,
+        activeAgent.name,
+        `${order.orderNumber} (RESCHEDULED)`,
+        `RESCHEDULED: Order #${order.orderNumber} has a new delivery date, please re-confirm pickup window.`,
+        "N/A",
+        "N/A"
+      );
+
+      await notificationRepository.logNotification({
+        userId: activeAgent.id,
+        title: `Order Rescheduled - Order #${order.orderNumber}`,
+        body: `Email dispatched to ${activeAgent.email} for rescheduling`,
+        status: "SENT",
+        channel: "EMAIL",
+      });
+    }
+
+    if (isOverride && activeAgent?.email && currentStatus !== "ASSIGNED" && currentStatus !== "CANCELLED" && currentStatus !== "RESCHEDULED") {
+      // Notify agent about admin override
+      await emailService.sendAgentAssignmentEmail(
+        activeAgent.email,
+        activeAgent.name,
+        `${order.orderNumber} (STATUS OVERRIDE)`,
+        `STATUS OVERRIDE: Admin has overridden the status of Order #${order.orderNumber} to ${currentStatus}.`,
+        "N/A",
+        "N/A"
+      );
+
+      await notificationRepository.logNotification({
+        userId: activeAgent.id,
+        title: `Status Override - Order #${order.orderNumber}`,
+        body: `Email dispatched to ${activeAgent.email} for admin override to ${currentStatus}`,
+        status: "SENT",
+        channel: "EMAIL",
+      });
     }
 
     // C. Admin Alerts
@@ -137,18 +221,18 @@ async function processNotification(orderId: string, subjectPrefix: string) {
           to: order.customer.phone,
           body: `Update for Order #${order.orderNumber}: ${currentStatus.replace(/_/g, " ")}. Track here: ${trackingLink}`,
         });
+
+        await notificationRepository.logNotification({
+          userId: order.customerId,
+          title: `SMS Status Update - Order #${order.orderNumber}`,
+          body: `SMS update dispatched to ${order.customer.phone} for status ${currentStatus}`,
+          status: "SENT",
+          channel: "SMS",
+        });
       } catch (err) {
         logger.error({ err }, "SMS dispatch failure");
       }
     }
-
-    // 5. Log notification to database
-    await notificationRepository.logNotification({
-      userId: order.customerId,
-      title: `${subjectPrefix} - Order #${order.orderNumber}`,
-      body: `Email and updates dispatched to ${order.customer.email} for status ${currentStatus}`,
-      status: "SENT",
-    });
 
   } catch (error) {
     logger.error({ error, orderId }, "Unhandled error during notification processing");

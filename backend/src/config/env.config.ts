@@ -25,6 +25,10 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().email("SMTP_FROM must be a valid email address").default("no-reply@logistics.in"),
+  
+  TWILIO_SID: z.string().optional(),
+  TWILIO_AUTH_TOKEN: z.string().optional(),
+  TWILIO_FROM: z.string().optional(),
 
   /** Comma-separated list of allowed browser origins. */
   CORS_ORIGIN: z.string().trim().optional(),
