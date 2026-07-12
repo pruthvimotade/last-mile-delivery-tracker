@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { authService } from "./auth.service";
-import type { LoginInput, RegisterInput } from "./auth.validation";
+import type { LoginInput, RegisterInput, VerifyEmailInput, ForgotPasswordInput, ResetPasswordInput } from "./auth.validation";
 
 /**
  * POST /api/v1/auth/register
@@ -49,3 +49,43 @@ export async function getMe(req: Request, res: Response): Promise<void> {
     data: profile,
   });
 }
+
+/**
+ * POST /api/v1/auth/verify-email
+ */
+export async function verifyEmail(req: Request, res: Response): Promise<void> {
+  const input = req.body as VerifyEmailInput;
+  await authService.verifyEmail(input.token);
+
+  res.status(200).json({
+    success: true,
+    message: "Email verified successfully. You can now log in.",
+  });
+}
+
+/**
+ * POST /api/v1/auth/forgot-password
+ */
+export async function forgotPassword(req: Request, res: Response): Promise<void> {
+  const input = req.body as ForgotPasswordInput;
+  await authService.requestPasswordReset(input.email);
+
+  res.status(200).json({
+    success: true,
+    message: "If an account exists, a reset link has been sent.",
+  });
+}
+
+/**
+ * POST /api/v1/auth/reset-password
+ */
+export async function resetPassword(req: Request, res: Response): Promise<void> {
+  const input = req.body as ResetPasswordInput;
+  await authService.resetPassword(input.token, input.password);
+
+  res.status(200).json({
+    success: true,
+    message: "Password reset successfully. You can now log in.",
+  });
+}
+

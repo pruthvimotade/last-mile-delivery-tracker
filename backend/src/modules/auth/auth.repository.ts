@@ -25,6 +25,8 @@ const publicUserSelect = {
 const authUserSelect = {
   ...publicUserSelect,
   password: true,
+  failedLoginAttempts: true,
+  lockoutUntil: true,
 } as const;
 
 // ─── Types ──────────────────────────────────────────────────────────────────

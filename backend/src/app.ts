@@ -53,6 +53,18 @@ export function createApp(): Express {
     },
   });
 
+  // Forgot password limiter: 5 requests per 15 minutes per IP
+  const forgotPasswordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 5,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: {
+      success: false,
+      message: "Too many reset attempts, please try again after 15 minutes.",
+    },
+  });
+
   // General API limiter: 100 requests per minute per IP
   const generalLimiter = rateLimit({
     windowMs: 60 * 1000, // 1 minute
@@ -68,6 +80,7 @@ export function createApp(): Express {
   // Apply strict limiter to auth routes before the general limiter
   app.use(`${env.API_PREFIX}/auth/login`, authLimiter);
   app.use(`${env.API_PREFIX}/auth/register`, authLimiter);
+  app.use(`${env.API_PREFIX}/auth/forgot-password`, forgotPasswordLimiter);
 
   // Apply general limiter to all API routes
   app.use(env.API_PREFIX, generalLimiter);

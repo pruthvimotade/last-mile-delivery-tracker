@@ -20,6 +20,8 @@ model User {
   verificationExpiresAt  DateTime?  @map("verification_expires_at")
   resetPasswordTokenHash String?    @map("reset_password_token_hash")
   resetPasswordExpiresAt DateTime?  @map("reset_password_expires_at")
+  failedLoginAttempts   Int            @default(0) @map("failed_login_attempts")
+  lockoutUntil          DateTime?      @map("lockout_until")
   createdAt           DateTime       @default(now()) @map("created_at")
   updatedAt           DateTime       @updatedAt @map("updated_at")
   agentStatus         AgentStatus?

@@ -1,11 +1,14 @@
 import bcrypt from "bcrypt";
 import jwt, { type SignOptions } from "jsonwebtoken";
+import crypto from "crypto";
 import { env } from "../../config/env.config";
 import { logger } from "../../config/logger.config";
 import { ApiError } from "../../utils/ApiError";
 import { authRepository } from "./auth.repository";
 import type { AuthResponse, JwtPayload, UserProfile } from "./auth.types";
 import type { LoginInput, RegisterInput } from "./auth.validation";
+import { prisma } from "../../lib/prisma";
+import { emailService } from "../../email/email.service";
 
 const SALT_ROUNDS = 12;
 
@@ -24,6 +27,10 @@ export function verifyAccessToken(token: string): JwtPayload {
   } catch {
     throw ApiError.unauthorized("Invalid or expired token");
   }
+}
+
+function hashToken(token: string): string {
+  return crypto.createHash("sha256").update(token).digest("hex");
 }
 
 // ─── Service ────────────────────────────────────────────────────────────────
@@ -76,17 +83,24 @@ export const authService = {
 
     const user = await this.createUser(input);
 
-    // Generate token
-    const accessToken = signAccessToken({
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      status: user.status,
+    // Generate secure verification token
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = hashToken(token);
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours expiration
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        verificationTokenHash: tokenHash,
+        verificationExpiresAt: expiresAt,
+      },
     });
+
+    // Send verification email
+    await emailService.sendVerificationEmail(user.email, user.name, token);
 
     return {
       user,
-      tokens: { accessToken },
     };
   },
 
@@ -100,10 +114,32 @@ export const authService = {
       throw ApiError.unauthorized("Invalid email or password");
     }
 
+    // Check if account is locked out
+    if (user.lockoutUntil && new Date(user.lockoutUntil) > new Date()) {
+      const remainingMin = Math.ceil((new Date(user.lockoutUntil).getTime() - Date.now()) / 60000);
+      throw ApiError.forbidden(`Too many failed attempts. Account locked. Try again in ${remainingMin} minutes.`);
+    }
+
     // Verify password
     const isPasswordValid = await bcrypt.compare(input.password, user.password);
     if (!isPasswordValid) {
-      throw ApiError.unauthorized("Invalid email or password");
+      const attempts = (user.failedLoginAttempts || 0) + 1;
+      if (attempts >= 5) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            failedLoginAttempts: 0,
+            lockoutUntil: new Date(Date.now() + 15 * 60 * 1000),
+          },
+        });
+        throw ApiError.forbidden("Too many failed attempts. Account locked for 15 minutes.");
+      } else {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { failedLoginAttempts: attempts },
+        });
+        throw ApiError.unauthorized("Invalid email or password");
+      }
     }
 
     // Check account status
@@ -115,6 +151,17 @@ export const authService = {
     }
     if (user.role !== input.role) {
       throw ApiError.unauthorized("Unauthorized account");
+    }
+
+    // Reset lockout counters on success
+    if (user.failedLoginAttempts > 0 || user.lockoutUntil) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          failedLoginAttempts: 0,
+          lockoutUntil: null,
+        },
+      });
     }
 
     logger.info({ userId: user.id, email: user.email }, "User logged in");
@@ -134,6 +181,90 @@ export const authService = {
       user: userProfile,
       tokens: { accessToken },
     };
+  },
+
+  /**
+   * Verify account using verification token.
+   */
+  async verifyEmail(token: string): Promise<void> {
+    const tokenHash = hashToken(token);
+    const user = await prisma.user.findFirst({
+      where: {
+        verificationTokenHash: tokenHash,
+        verificationExpiresAt: { gt: new Date() },
+      },
+    });
+
+    if (!user) {
+      throw ApiError.badRequest("Invalid or expired verification link");
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        isVerified: true,
+        verificationTokenHash: null,
+        verificationExpiresAt: null,
+      },
+    });
+
+    logger.info({ userId: user.id, email: user.email }, "User verified email successfully");
+  },
+
+  /**
+   * Request password reset link.
+   */
+  async requestPasswordReset(email: string): Promise<void> {
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      // Return silent success to avoid email enumeration
+      logger.warn({ email }, "Forgot password requested for non-existent email");
+      return;
+    }
+
+    const token = crypto.randomBytes(32).toString("hex");
+    const tokenHash = hashToken(token);
+    const expiresAt = new Date(Date.now() + 1 * 60 * 60 * 1000); // 1 hour expiration
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        resetPasswordTokenHash: tokenHash,
+        resetPasswordExpiresAt: expiresAt,
+      },
+    });
+
+    await emailService.sendResetPasswordEmail(user.email, user.name, token);
+  },
+
+  /**
+   * Reset user password using token.
+   */
+  async resetPassword(token: string, newPasswordStr: string): Promise<void> {
+    const tokenHash = hashToken(token);
+    const user = await prisma.user.findFirst({
+      where: {
+        resetPasswordTokenHash: tokenHash,
+        resetPasswordExpiresAt: { gt: new Date() },
+      },
+    });
+
+    if (!user) {
+      throw ApiError.badRequest("Invalid or expired reset link");
+    }
+
+    const hashedPassword = await bcrypt.hash(newPasswordStr, SALT_ROUNDS);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        password: hashedPassword,
+        resetPasswordTokenHash: null,
+        resetPasswordExpiresAt: null,
+      },
+    });
+
+    logger.info({ userId: user.id, email: user.email }, "User password reset successfully");
   },
 
   /**

@@ -17,7 +17,7 @@ export interface AuthTokens {
 
 export interface AuthResponse {
   user: UserProfile;
-  tokens: AuthTokens;
+  tokens?: AuthTokens;
 }
 
 // ─── User Shapes ────────────────────────────────────────────────────────────

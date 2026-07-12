@@ -11,6 +11,9 @@ const LandingPage = lazy(() => import("../pages/LandingPage").then(m => ({ defau
 const NotFound = lazy(() => import("../pages/NotFound").then(m => ({ default: m.NotFound })));
 const LoginPage = lazy(() => import("../features/auth/pages/LoginPage").then(m => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import("../features/auth/pages/RegisterPage").then(m => ({ default: m.RegisterPage })));
+const VerifyEmailPage = lazy(() => import("../features/auth/pages/VerifyEmailPage").then(m => ({ default: m.VerifyEmailPage })));
+const ForgotPasswordPage = lazy(() => import("../features/auth/pages/ForgotPasswordPage").then(m => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import("../features/auth/pages/ResetPasswordPage").then(m => ({ default: m.ResetPasswordPage })));
 
 const CustomerDashboardPage = lazy(() => import("../features/dashboard/pages/CustomerDashboardPage").then(m => ({ default: m.CustomerDashboardPage })));
 const CreateOrderPage = lazy(() => import("../features/orders/pages/CreateOrderPage").then(m => ({ default: m.CreateOrderPage })));
@@ -83,6 +86,30 @@ export const router = createBrowserRouter([
         element: (
           <Lazy>
             <RegisterPage />
+          </Lazy>
+        ),
+      },
+      {
+        path: "verify-email",
+        element: (
+          <Lazy>
+            <VerifyEmailPage />
+          </Lazy>
+        ),
+      },
+      {
+        path: "forgot-password",
+        element: (
+          <Lazy>
+            <ForgotPasswordPage />
+          </Lazy>
+        ),
+      },
+      {
+        path: "reset-password",
+        element: (
+          <Lazy>
+            <ResetPasswordPage />
           </Lazy>
         ),
       },
