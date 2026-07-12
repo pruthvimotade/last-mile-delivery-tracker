@@ -61,6 +61,8 @@ export interface OrderWithTracking {
   pickupLongitude?: number | null;
   dropLatitude?: number | null;
   dropLongitude?: number | null;
+  distanceKm?: number | string | null;
+  estimatedDuration?: number | null;
   pickupArea?: {
     id: string;
     name: string;
@@ -78,6 +80,11 @@ export interface OrderWithTracking {
       id: string;
       name: string;
       phone: string | null;
+      agentStatus?: {
+        rating: number | string | null;
+        vehicleType: string | null;
+        availability: string | null;
+      } | null;
     }
   }[];
   trackingEvents: TrackingEvent[];

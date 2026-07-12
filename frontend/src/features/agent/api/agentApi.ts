@@ -12,7 +12,7 @@ export const agentApi = {
    * Complex N+1 fetch strategy because the backend has no `agentId` filter for /orders 
    * and the summary doesn't contain assignment data.
    */
-  getAssignedOrders: async (agentId: string): Promise<OrderWithTracking[]> => {
+  getAssignedOrders: async (_agentId?: string): Promise<OrderWithTracking[]> => {
     const { data: { data: response } } = await api.get<{ data: PaginatedOrders }>("/orders", {
       params: { limit: 100, page: 1 }
     });

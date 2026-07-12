@@ -46,7 +46,7 @@ export function LoginForm({ role }: LoginFormProps) {
   const mutation = useMutation({
     mutationFn: authApi.login,
     onSuccess: (data) => {
-      login(data.data.tokens.accessToken, data.data.user);
+      login(data.data.tokens?.accessToken || "", data.data.user);
       
       if (from) {
         navigate(from, { replace: true });

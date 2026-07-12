@@ -7,7 +7,6 @@ import type { OrderWithTracking } from "../../tracking/api/trackingApi";
 import { AgentStatsCards } from "../components/AgentStatsCards";
 import { AssignedOrdersTable } from "../components/AssignedOrdersTable";
 import { OrderDetailsDrawer } from "../components/OrderDetailsDrawer";
-import { StatusUpdateDialog } from "../components/StatusUpdateDialog";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { Activity } from "lucide-react";
 
@@ -17,24 +16,18 @@ export function AgentDashboardPage() {
 
   const [selectedOrder, setSelectedOrder] = useState<OrderWithTracking | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [dialogOpen, setDialogOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"assigned" | "active" | "completed">("assigned");
 
   const { data: orders, isLoading, isError, error } = useQuery({
     queryKey: ["agentOrders", agentId],
     queryFn: () => agentApi.getAssignedOrders(agentId!),
     enabled: !!agentId,
-    refetchInterval: 30000, // Refresh every 30s
+    refetchInterval: 30000,
   });
 
   const handleViewDetails = (order: OrderWithTracking) => {
     setSelectedOrder(order);
     setDrawerOpen(true);
-  };
-
-  const handleUpdateStatus = (order: OrderWithTracking) => {
-    setSelectedOrder(order);
-    setDialogOpen(true);
   };
 
   const filteredOrders = (orders || []).filter((order) => {
@@ -128,7 +121,6 @@ export function AgentDashboardPage() {
           orders={filteredOrders} 
           agentId={agentId!} 
           onViewDetails={handleViewDetails}
-          onUpdateStatus={handleUpdateStatus}
         />
       </div>
 
@@ -136,12 +128,6 @@ export function AgentDashboardPage() {
         order={selectedOrder} 
         open={drawerOpen} 
         onOpenChange={setDrawerOpen} 
-      />
-
-      <StatusUpdateDialog 
-        order={selectedOrder} 
-        open={dialogOpen} 
-        onOpenChange={setDialogOpen} 
       />
     </div>
   );

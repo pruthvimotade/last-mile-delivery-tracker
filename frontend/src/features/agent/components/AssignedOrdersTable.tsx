@@ -10,10 +10,9 @@ interface AssignedOrdersTableProps {
   orders: OrderWithTracking[];
   agentId: string;
   onViewDetails: (order: OrderWithTracking) => void;
-  onUpdateStatus: (order: OrderWithTracking) => void;
 }
 
-export function AssignedOrdersTable({ orders, agentId, onViewDetails, onUpdateStatus }: AssignedOrdersTableProps) {
+export function AssignedOrdersTable({ orders, agentId, onViewDetails }: AssignedOrdersTableProps) {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({

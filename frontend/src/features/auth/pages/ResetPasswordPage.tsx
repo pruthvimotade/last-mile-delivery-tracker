@@ -1,16 +1,15 @@
 import { useState } from "react";
-import { useSearchParams, useNavigate, Link } from "react-router-dom";
+import { useSearchParams, Link } from "react-router-dom";
 import { authApi } from "../api/authApi";
 import { AuthLayout } from "../components/AuthLayout";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
-import { Loader2, CheckCircle2, XCircle, Check, AlertCircle } from "lucide-react";
+import { Loader2, CheckCircle2, Check, AlertCircle } from "lucide-react";
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token");
-  const navigate = useNavigate();
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
