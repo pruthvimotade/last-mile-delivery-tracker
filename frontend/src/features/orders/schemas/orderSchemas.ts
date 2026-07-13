@@ -23,6 +23,7 @@ export const orderFormSchema = z.object({
     paymentType: z.enum(["PREPAID", "COD"]),
   }),
   customerId: z.string().uuid("Please select a customer").optional(),
+  assignmentMode: z.enum(["AUTO", "MANUAL"]).optional(),
 });
 
 export type OrderFormData = z.infer<typeof orderFormSchema>;

@@ -8,6 +8,8 @@ import { trackingRouter } from "../modules/tracking";
 import { adminRouter } from "../modules/admin";
 import { agentRouter } from "./agent.routes";
 
+import { notificationRouter } from "../modules/notification/notification.routes";
+
 /**
  * Single point where every feature module's router gets mounted.
  * Their routers are imported and registered here — nothing else needs to change.
@@ -22,3 +24,4 @@ router.use("/assignments", assignmentRouter);
 router.use("/tracking", trackingRouter);
 router.use("/admin", adminRouter);
 router.use("/agents", agentRouter);
+router.use("/notifications", notificationRouter);

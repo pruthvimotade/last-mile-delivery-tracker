@@ -15,6 +15,7 @@ const publicUserSelect = {
   role: true,
   status: true,
   isVerified: true,
+  isPhoneVerified: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -81,7 +82,7 @@ export const authRepository = {
    * Create a user and initialize an AgentStatus row for delivery agents.
    */
   async createUser(
-    data: Omit<RegisterInput, "password"> & { password: string },
+    data: Omit<RegisterInput, "password"> & { password: string; isVerified?: boolean; isPhoneVerified?: boolean },
   ): Promise<PublicUser> {
     return prisma.user.create({
       data: {
@@ -91,6 +92,8 @@ export const authRepository = {
         password: data.password,
         role: data.role,
         status: "ACTIVE",
+        isVerified: data.isVerified ?? false,
+        isPhoneVerified: data.isPhoneVerified ?? false,
         agentStatus: data.role === "AGENT" ? { create: {} } : undefined,
       },
       select: publicUserSelect,

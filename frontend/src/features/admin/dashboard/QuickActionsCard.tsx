@@ -16,19 +16,19 @@ export function QuickActionsCard() {
           <PlusCircle className="mr-2 h-4 w-4" />
           Create Order
         </Button>
-        <Button variant="outline" className="justify-start" onClick={() => {}}>
+        <Button variant="outline" className="justify-start" onClick={() => navigate("/admin/orders")}>
           <UserPlus className="mr-2 h-4 w-4" />
           Assign Agent
         </Button>
-        <Button variant="outline" className="justify-start" onClick={() => {}}>
+        <Button variant="outline" className="justify-start" onClick={() => navigate("/admin/zones")}>
           <Map className="mr-2 h-4 w-4" />
           Manage Zones
         </Button>
-        <Button variant="outline" className="justify-start" onClick={() => {}}>
+        <Button variant="outline" className="justify-start" onClick={() => navigate("/admin/areas")}>
           <MapPin className="mr-2 h-4 w-4" />
           Manage Areas
         </Button>
-        <Button variant="outline" className="justify-start" onClick={() => {}}>
+        <Button variant="outline" className="justify-start" onClick={() => navigate("/admin/rate-cards")}>
           <Calculator className="mr-2 h-4 w-4" />
           Manage Rate Cards
         </Button>

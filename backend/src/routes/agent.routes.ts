@@ -35,8 +35,9 @@ agentRouter.get(
     const notifications = await prisma.notification.findMany({
       where: { userId: req.user!.id },
       orderBy: { createdAt: "desc" },
-      take: 10,
+      take: 20,
     });
     res.status(200).json({ success: true, data: notifications });
   })
 );
+

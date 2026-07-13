@@ -41,6 +41,9 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  FIREBASE_PROJECT_ID: z.string().optional(),
+  FIREBASE_CLIENT_EMAIL: z.string().optional(),
+  FIREBASE_PRIVATE_KEY: z.string().optional(),
 }).superRefine((value, context) => {
   if (value.NODE_ENV !== "development" && !value.CORS_ORIGIN) {
     context.addIssue({

@@ -132,7 +132,7 @@ export const router = createBrowserRouter([
           {
             element: <DashboardLayout />,
             children: [
-              // Customer Routes
+              // Customer Specific Routes
               {
                 element: <RoleProtectedRoute allowedRoles={["CUSTOMER"]} />,
                 children: [
@@ -145,18 +145,24 @@ export const router = createBrowserRouter([
                     ),
                   },
                   {
-                    path: "orders/create",
-                    element: (
-                      <Lazy>
-                        <CreateOrderPage />
-                      </Lazy>
-                    ),
-                  },
-                  {
                     path: "orders",
                     element: (
                       <Lazy>
                         <OrderListPage />
+                      </Lazy>
+                    ),
+                  },
+                ],
+              },
+              // Shared Customer & Admin Routes
+              {
+                element: <RoleProtectedRoute allowedRoles={["CUSTOMER", "ADMIN"]} />,
+                children: [
+                  {
+                    path: "orders/create",
+                    element: (
+                      <Lazy>
+                        <CreateOrderPage />
                       </Lazy>
                     ),
                   },

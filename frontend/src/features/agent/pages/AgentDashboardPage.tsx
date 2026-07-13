@@ -18,12 +18,7 @@ import {
   MapPin, 
   Phone, 
   Navigation, 
-  CheckCircle2, 
-  AlertCircle, 
-  Clock, 
-  ArrowRight, 
   Bell, 
-  User, 
   ChevronRight,
   Shield,
   Truck
@@ -442,17 +437,11 @@ export function AgentDashboardPage() {
 
                       <Button 
                         variant="secondary"
-                        asChild
+                        onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(currentOrder.pickupAddress)}&destination=${encodeURIComponent(currentOrder.dropAddress)}`, "_blank")}
                         className="flex items-center gap-1"
                       >
-                        <a 
-                          href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(currentOrder.pickupAddress)}&destination=${encodeURIComponent(currentOrder.dropAddress)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <Navigation className="h-4 w-4" />
-                          Navigate (Maps)
-                        </a>
+                        <Navigation className="h-4 w-4" />
+                        Navigate (Maps)
                       </Button>
                     </>
                   )}

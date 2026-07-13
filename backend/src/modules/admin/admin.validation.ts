@@ -10,8 +10,8 @@ export const createUserSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters"),
   name: z.string().min(1, "Name is required"),
   phone: z.string().optional(),
-  role: z.enum(["ADMIN", "AGENT"], {
-    required_error: "Role is required and must be ADMIN or AGENT",
+  role: z.enum(["ADMIN", "AGENT", "CUSTOMER"], {
+    required_error: "Role is required and must be ADMIN, AGENT, or CUSTOMER",
   }),
 });
 

@@ -44,7 +44,7 @@ export const registerSchema = z.object({
   phone: z
     .string()
     .trim()
-    .regex(/^\+91[6-9]\d{9}$/, "Use Indian E.164 format, for example +919876543210")
+    .regex(/^[6-9]\d{9}$/, "Must be a valid 10-digit number")
     .optional()
     .or(z.literal("")),
   role: portalRoleSchema,

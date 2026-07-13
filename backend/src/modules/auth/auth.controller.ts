@@ -115,3 +115,16 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
   });
 }
 
+/**
+ * POST /api/v1/auth/verify-phone
+ */
+export async function verifyPhone(req: Request, res: Response): Promise<void> {
+  const { email, phone, firebaseToken } = req.body as { email: string; phone: string; firebaseToken: string };
+  await authService.verifyPhone(email, phone, firebaseToken);
+
+  res.status(200).json({
+    success: true,
+    message: "Phone number verified and updated successfully.",
+  });
+}
+

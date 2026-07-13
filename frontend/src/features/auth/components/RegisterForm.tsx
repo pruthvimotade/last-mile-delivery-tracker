@@ -10,9 +10,11 @@ import { authApi } from "../api/authApi";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
-import { Loader2, MailCheck } from "lucide-react";
+import { Loader2, MailCheck, Phone } from "lucide-react";
 import { AxiosError } from "axios";
 import { useToast } from "../../../contexts/ToastContext";
+import { auth, firebaseEnabled } from "../../../config/firebase";
+import { RecaptchaVerifier, signInWithPhoneNumber } from "firebase/auth";
 
 export function RegisterForm() {
   const { success, error } = useToast();
@@ -20,9 +22,16 @@ export function RegisterForm() {
   const [registered, setRegistered] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState("");
   const [registeredRole, setRegisteredRole] = useState("CUSTOMER");
+  const [registeredPhone, setRegisteredPhone] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [countdown, setCountdown] = useState(60);
   const [canResend, setCanResend] = useState(false);
+
+  // Phone Step States
+  const [showPhoneVerification, setShowPhoneVerification] = useState(false);
+  const [phoneOtp, setPhoneOtp] = useState("");
+  const [confirmationResult, setConfirmationResult] = useState<any>(null);
+  const [sendingPhoneOtp, setSendingPhoneOtp] = useState(false);
 
   const {
     register,
@@ -50,16 +59,75 @@ export function RegisterForm() {
     },
   });
 
+  const sendFirebasePhoneOtp = async () => {
+    if (!auth || !firebaseEnabled || !registeredPhone) return;
+    setSendingPhoneOtp(true);
+    setErrorMsg(null);
+    try {
+      let recaptchaContainer = document.getElementById("recaptcha-container");
+      if (!recaptchaContainer) {
+        recaptchaContainer = document.createElement("div");
+        recaptchaContainer.id = "recaptcha-container";
+        document.body.appendChild(recaptchaContainer);
+      }
+
+      // Invisible reCAPTCHA verifier
+      const verifier = new RecaptchaVerifier(auth, "recaptcha-container", {
+        size: "invisible",
+      });
+
+      const confirmation = await signInWithPhoneNumber(auth, registeredPhone, verifier);
+      setConfirmationResult(confirmation);
+      success("Phone verification code sent successfully!");
+    } catch (err: any) {
+      console.error("Firebase Auth Error:", err);
+      error("Failed to send phone code: " + (err.message || "Unknown error"));
+    } finally {
+      setSendingPhoneOtp(false);
+    }
+  };
+
   const verifyMutation = useMutation({
     mutationFn: () => authApi.verifyOtp({ email: registeredEmail, otp: otpCode }),
     onSuccess: () => {
-      success("Email verified successfully! You can now log in.");
+      success("Email verified successfully!");
+      if (registeredPhone && firebaseEnabled && auth) {
+        setShowPhoneVerification(true);
+        setTimeout(() => {
+          sendFirebasePhoneOtp();
+        }, 100);
+      } else {
+        success("Registration completed. Redirecting to login...");
+        setTimeout(() => {
+          window.location.href = `/login/${registeredRole.toLowerCase()}`;
+        }, 1500);
+      }
+    },
+    onError: (err: AxiosError<{ message?: string }>) => {
+      error(err.response?.data?.message || "Invalid or expired verification code.");
+    }
+  });
+
+  const verifyPhoneMutation = useMutation({
+    mutationFn: async () => {
+      if (!confirmationResult) throw new Error("No phone code sent");
+      const credential = await confirmationResult.confirm(phoneOtp);
+      const firebaseToken = await credential.user.getIdToken();
+      return authApi.verifyPhone({
+        email: registeredEmail,
+        phone: registeredPhone,
+        firebaseToken,
+      });
+    },
+    onSuccess: () => {
+      success("Phone number verified successfully! Account is fully active.");
       setTimeout(() => {
         window.location.href = `/login/${registeredRole.toLowerCase()}`;
       }, 1500);
     },
-    onError: (err: AxiosError<{ message?: string }>) => {
-      error(err.response?.data?.message || "Invalid or expired verification code.");
+    onError: (err: any) => {
+      console.error("Phone Verification Error:", err);
+      error(err.response?.data?.message || err.message || "Failed to verify phone number.");
     }
   });
 
@@ -74,6 +142,13 @@ export function RegisterForm() {
       error(err.response?.data?.message || "Failed to resend code.");
     }
   });
+
+  const handleSkipPhone = () => {
+    success("Phone verification skipped. Redirecting to login...");
+    setTimeout(() => {
+      window.location.href = `/login/${registeredRole.toLowerCase()}`;
+    }, 1500);
+  };
 
   useEffect(() => {
     if (!registered || countdown <= 0) {
@@ -90,11 +165,66 @@ export function RegisterForm() {
     setErrorMsg(null);
     const { confirmPassword, ...payload } = data;
     void confirmPassword;
+    const rawPhone = data.phone?.replace(/\D/g, "");
+    const formattedPhone = rawPhone ? `+91${rawPhone}` : undefined;
+    if (formattedPhone) {
+      setRegisteredPhone(formattedPhone);
+    }
     mutation.mutate({
       ...payload,
-      phone: data.phone === "" ? undefined : data.phone,
+      phone: formattedPhone,
     });
   };
+
+  if (showPhoneVerification) {
+    return (
+      <div className="space-y-6 p-6 bg-slate-900/60 backdrop-blur-xl border border-white/10 rounded-2xl animate-fade-in flex flex-col items-center">
+        <div className="bg-blue-500/10 p-3.5 rounded-full text-blue-400">
+          <Phone className="w-10 h-10 animate-pulse" />
+        </div>
+        <div className="space-y-2 text-center">
+          <h3 className="text-xl font-bold text-white">Verify Phone Number</h3>
+          <p className="text-sm text-slate-400 max-w-xs leading-relaxed">
+            Enter the 6-digit OTP code sent to <span className="font-semibold text-slate-200">{registeredPhone}</span>.
+          </p>
+        </div>
+
+        <div className="w-full space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="phoneOtp" className="text-slate-300 font-medium text-xs">
+              SMS Verification Code
+            </Label>
+            <Input
+              id="phoneOtp"
+              type="text"
+              placeholder="123456"
+              maxLength={6}
+              value={phoneOtp}
+              onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, ""))}
+              className="bg-white/[0.02] border-white/10 text-white text-center text-2xl font-bold tracking-[0.5em] placeholder-slate-600 rounded-xl focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:border-blue-500 h-12"
+            />
+          </div>
+
+          <Button
+            onClick={() => verifyPhoneMutation.mutate()}
+            className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold h-11 rounded-xl transition-all duration-300 shadow-lg shadow-blue-500/20"
+            disabled={verifyPhoneMutation.isPending || phoneOtp.length !== 6 || sendingPhoneOtp}
+          >
+            {verifyPhoneMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Confirm Phone OTP
+          </Button>
+
+          <Button
+            onClick={handleSkipPhone}
+            variant="ghost"
+            className="w-full text-slate-400 hover:text-white"
+          >
+            Skip for Now
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (registered) {
     return (
@@ -250,14 +380,17 @@ export function RegisterForm() {
         <Label htmlFor="phone" className="text-slate-300 font-medium text-xs">
           Phone Number (Optional)
         </Label>
-        <Input
-          id="phone"
-          type="tel"
-          placeholder="+919876543210"
-          autoComplete="tel"
-          className="bg-white/[0.02] border-white/10 text-white placeholder-slate-500 rounded-xl focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:border-blue-500 h-10"
-          {...register("phone")}
-        />
+        <div className="flex gap-2">
+          <span className="flex items-center justify-center bg-white/[0.02] border border-white/10 text-slate-400 rounded-xl px-3 text-sm h-10 select-none font-medium">+91</span>
+          <Input
+            id="phone"
+            type="tel"
+            placeholder="9876543210"
+            maxLength={10}
+            className="flex-1 bg-white/[0.02] border-white/10 text-white placeholder-slate-500 rounded-xl focus-visible:ring-1 focus-visible:ring-blue-500 focus-visible:border-blue-500 h-10"
+            {...register("phone")}
+          />
+        </div>
         {errors.phone && (
           <p className="text-xs text-red-400 font-medium">{errors.phone.message}</p>
         )}

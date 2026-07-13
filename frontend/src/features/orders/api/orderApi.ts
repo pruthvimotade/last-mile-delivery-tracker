@@ -52,6 +52,7 @@ export interface CreateOrderPayload extends CalculatePricePayload {
   description?: string;
   specialInstructions?: string;
   customerId?: string;
+  assignmentMode?: "AUTO" | "MANUAL";
 }
 
 export interface CreateOrderResponse {

@@ -40,7 +40,7 @@ export const authService = {
    * Internal helper to create a user (hashes password, checks duplicates).
    * Used by both public registration and admin provisioning.
    */
-  async createUser(input: RegisterInput) {
+  async createUser(input: RegisterInput & { isVerified?: boolean; isPhoneVerified?: boolean }) {
     // Check for duplicate email
     const existingEmail = await authRepository.findByEmail(input.email);
     if (existingEmail) {
@@ -65,6 +65,8 @@ export const authService = {
       phone: input.phone,
       password: hashedPassword,
       role: input.role,
+      isVerified: input.isVerified,
+      isPhoneVerified: input.isPhoneVerified,
     });
 
     logger.info({ userId: user.id, email: user.email, role: user.role }, "New user registered/provisioned");
@@ -128,6 +130,11 @@ export const authService = {
         verificationTokenHash: null,
         verificationExpiresAt: null,
       },
+    });
+
+    // Send Welcome Email asynchronously
+    void emailService.sendWelcomeEmail(user.email, user.name).catch((err) => {
+      logger.error({ err, email: user.email }, "Failed to send welcome email upon verification");
     });
 
     logger.info({ userId: user.id, email: user.email }, "User verified email via OTP successfully");
@@ -346,5 +353,51 @@ export const authService = {
     }
 
     return user;
+  },
+
+  /**
+   * Verify phone number via Firebase ID token.
+   */
+  async verifyPhone(email: string, phone: string, firebaseToken: string): Promise<void> {
+    const { firebaseEnabled } = await import("../../config/firebase.config");
+    
+    if (!firebaseEnabled) {
+      throw ApiError.badRequest("Firebase phone verification is unavailable");
+    }
+
+    const { getAuth } = await import("firebase-admin/auth");
+    let decodedToken;
+    try {
+      decodedToken = await getAuth().verifyIdToken(firebaseToken);
+    } catch (err: any) {
+      throw ApiError.badRequest(`Invalid Firebase verification token: ${err.message}`);
+    }
+
+    const firebasePhone = decodedToken.phone_number;
+    if (!firebasePhone) {
+      throw ApiError.badRequest("Firebase token does not contain a verified phone number");
+    }
+
+    const cleanTokenPhone = firebasePhone.replace(/\D/g, "");
+    const cleanInputPhone = phone.replace(/\D/g, "");
+
+    if (cleanTokenPhone !== cleanInputPhone) {
+      throw ApiError.badRequest("Firebase phone number does not match submitted phone number");
+    }
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      throw ApiError.notFound("User not found");
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        phone,
+        isPhoneVerified: true,
+      },
+    });
+
+    logger.info({ userId: user.id, phone }, "User phone verified successfully via Firebase");
   },
 };

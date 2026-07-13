@@ -1,5 +1,6 @@
 import type { OrderStatus, UserRole } from "@prisma/client";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import { prisma } from "../../lib/prisma";
 import { logger } from "../../config/logger.config";
 import { ApiError } from "../../utils/ApiError";
 import { notificationService } from "../notification";
@@ -62,6 +63,7 @@ export const trackingService = {
   async updateStatus(
     orderId: string,
     input: UpdateStatusInput,
+    caller?: TrackingCaller,
   ): Promise<TrackingEventRow> {
     // ── 1. Fetch current order status ───────────────────────────────────
     const order = await trackingRepository.findOrderStatus(orderId);
@@ -86,14 +88,50 @@ export const trackingService = {
       );
     }
 
+    // Lookup caller details & GPS coordinates
+    let actorName = "System";
+    let actorRole = "SYSTEM";
+    let lat = input.latitude;
+    let lng = input.longitude;
+
+    if (caller) {
+      actorRole = caller.role;
+      const user = await prisma.user.findUnique({
+        where: { id: caller.id },
+        select: { name: true },
+      });
+      if (user) {
+        actorName = user.name;
+      }
+
+      if (caller.role === "AGENT") {
+        const agentStatus = await prisma.agentStatus.findUnique({
+          where: { userId: caller.id },
+          select: { latitude: true, longitude: true },
+        });
+        if (agentStatus && agentStatus.latitude !== null && agentStatus.longitude !== null) {
+          lat = lat ?? Number(agentStatus.latitude);
+          lng = lng ?? Number(agentStatus.longitude);
+        }
+      }
+    }
+
+    const enrichedMetadata = {
+      ...(input.metadata as Record<string, any> || {}),
+      actor: actorName,
+      role: actorRole,
+      timestamp: new Date().toISOString(),
+      remarks: input.description ?? "",
+    };
+
     // ── 3. Persist (transactional) ──────────────────────────────────────
     const event = await trackingRepository.createEventAndUpdateOrder({
       orderId,
       status: nextStatus,
       description: input.description,
-      latitude: input.latitude,
-      longitude: input.longitude,
-      metadata: input.metadata as Prisma.InputJsonValue | undefined,
+      latitude: lat,
+      longitude: lng,
+      metadata: enrichedMetadata as Prisma.InputJsonValue,
     });
 
     logger.info(
@@ -117,7 +155,18 @@ export const trackingService = {
       );
     }
 
-    const NOTIFY_ON = ["PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED", "RESCHEDULED"];
+    const NOTIFY_ON = [
+      "PICKUP_ASSIGNED",
+      "ARRIVED_AT_PICKUP",
+      "PICKED_UP",
+      "IN_TRANSIT",
+      "OUT_FOR_DELIVERY",
+      "DELIVERED",
+      "FAILED",
+      "CANCELLED",
+      "RETURNED",
+      "RESCHEDULED",
+    ];
     if (NOTIFY_ON.includes(nextStatus)) {
       void notificationService.sendStatusUpdate(orderId);
     }

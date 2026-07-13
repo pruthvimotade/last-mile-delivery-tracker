@@ -246,4 +246,78 @@ describe("pricingService.calculate — Rate Card Pricing", () => {
     expect(result.basePrice).toBe(48);
     expect(result.finalPrice).toBe(48);
   });
+
+  it("calculates rate-card price correctly for B2C intra-zone order", async () => {
+    vi.mocked(pricingRepository.findAreaWithZone)
+      .mockResolvedValueOnce(AREA_A)
+      .mockResolvedValueOnce(AREA_A);
+
+    vi.mocked(pricingRepository.findMatchingRateCard).mockResolvedValueOnce({
+      id: "rc-b2c-intra",
+      name: "Intra B2C Light",
+      basePrice: new Decimal(35.00),
+      perUnitPrice: new Decimal(0),
+      minWeight: new Decimal(0),
+      maxWeight: new Decimal(5.00),
+      codSurcharge: new Decimal(20.00),
+    });
+
+    const result = await pricingService.calculate({
+      pickupAreaId: "area-1",
+      dropAreaId: "area-2",
+      length: 10,
+      width: 10,
+      height: 10,
+      actualWeight: 3,
+      orderType: "B2C",
+      paymentType: "PREPAID",
+      pickupLatitude: 19.076,
+      pickupLongitude: 72.877,
+      dropLatitude: 19.123,
+      dropLongitude: 72.901,
+    });
+
+    expect(result.zoneType).toBe("INTRA_ZONE");
+    expect(result.pricingSource).toBe("rate_card");
+    expect(result.rateCardId).toBe("rc-b2c-intra");
+    expect(result.basePrice).toBe(35);
+    expect(result.finalPrice).toBe(35);
+  });
+
+  it("calculates rate-card price correctly for B2B inter-zone order with over-weight charges", async () => {
+    vi.mocked(pricingRepository.findAreaWithZone)
+      .mockResolvedValueOnce(AREA_A)
+      .mockResolvedValueOnce(AREA_B);
+
+    vi.mocked(pricingRepository.findMatchingRateCard).mockResolvedValueOnce({
+      id: "rc-b2b-inter-heavy",
+      name: "Inter B2B Heavy",
+      basePrice: new Decimal(120.00),
+      perUnitPrice: new Decimal(10.00),
+      minWeight: new Decimal(0),
+      maxWeight: new Decimal(10.00),
+      codSurcharge: new Decimal(30.00),
+    });
+
+    const result = await pricingService.calculate({
+      pickupAreaId: "area-1",
+      dropAreaId: "area-3",
+      length: 10,
+      width: 10,
+      height: 10,
+      actualWeight: 12,
+      orderType: "B2B",
+      paymentType: "PREPAID",
+      pickupLatitude: 19.076,
+      pickupLongitude: 72.877,
+      dropLatitude: 19.123,
+      dropLongitude: 72.901,
+    });
+
+    expect(result.zoneType).toBe("INTER_ZONE");
+    expect(result.pricingSource).toBe("rate_card");
+    expect(result.billableWeight).toBe(12);
+    expect(result.basePrice).toBe(140); // 120 base + 2kg * 10
+    expect(result.finalPrice).toBe(140);
+  });
 });

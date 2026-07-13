@@ -28,8 +28,9 @@ export async function getTimeline(req: Request, res: Response): Promise<void> {
 export async function updateStatus(req: Request, res: Response): Promise<void> {
   const { orderId } = req.params as unknown as OrderIdParam;
   const input = req.body as UpdateStatusInput;
+  const caller = req.user!;
 
-  const event = await trackingService.updateStatus(orderId, input);
+  const event = await trackingService.updateStatus(orderId, input, caller);
 
   res.status(200).json({
     success: true,

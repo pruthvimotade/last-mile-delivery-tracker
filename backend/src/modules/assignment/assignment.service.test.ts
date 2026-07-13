@@ -397,6 +397,13 @@ describe("assignmentService.autoAssign — scoring engine", () => {
     });
 
     it("accepts a pending assignment", async () => {
+      vi.mocked(prisma.assignment.findUnique).mockResolvedValueOnce({
+        id: "asg-1",
+        orderId: "ord-1",
+        agentId: "agent-1",
+        status: "PENDING",
+      } as any);
+
       vi.mocked(assignmentRepository.acceptAssignment).mockResolvedValueOnce({
         id: "asg-1",
         orderId: "ord-1",

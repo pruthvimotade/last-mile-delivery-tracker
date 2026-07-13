@@ -303,5 +303,15 @@ export const templates = {
       <p class="text">This code will expire in 10 minutes. If you did not request this registration, you can safely ignore this email.</p>
     `;
     return wrapBaseTemplate("Confirm Your Email - OTP", html);
+  },
+
+  welcome(name: string): string {
+    const html = `
+      <h2 class="title">Welcome to Last Mile Logistics!</h2>
+      <p class="text">Hello ${name},</p>
+      <p class="text">Your email address has been successfully verified! We are excited to welcome you to our platform.</p>
+      <p class="text">You can now access your dashboard to book deliveries, track shipments in real time, and manage your preferences.</p>
+    `;
+    return wrapBaseTemplate("Welcome to Last Mile Logistics", html);
   }
 };

@@ -17,6 +17,7 @@ vi.mock("./auth.repository", () => ({
 vi.mock("../../email/email.service", () => ({
   emailService: {
     sendOtpEmail: vi.fn().mockResolvedValue(undefined),
+    sendWelcomeEmail: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -50,6 +51,7 @@ describe("authService OTP flows", () => {
         role: "CUSTOMER",
         status: "ACTIVE",
         isVerified: false,
+        isPhoneVerified: false,
         createdAt: new Date(),
         updatedAt: new Date(),
       });
@@ -59,7 +61,6 @@ describe("authService OTP flows", () => {
       const result = await authService.register({
         email: "test@example.com",
         password: "Password@12345",
-        confirmPassword: "Password@12345",
         name: "Test User",
         role: "CUSTOMER",
       });

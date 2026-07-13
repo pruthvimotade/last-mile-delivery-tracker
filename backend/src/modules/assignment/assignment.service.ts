@@ -21,8 +21,7 @@ const WEIGHTS = {
   VEHICLE_SUITABILITY: 0.05,
 } as const;
 
-/** Maximum distance (in km) beyond which distance score is 0 */
-const MAX_DISTANCE_KM = 50;
+
 
 // ─── Geo Helpers ────────────────────────────────────────────────────────────
 
@@ -67,7 +66,7 @@ async function checkZoneSaturation(zoneId: string, zoneName: string) {
 
       for (const area of areas) {
         if (area.latitude === null || area.longitude === null) continue;
-        const dist = distanceKm(
+        const dist = haversineKm(
           Number(agent.latitude),
           Number(agent.longitude),
           Number(area.latitude),
@@ -605,7 +604,19 @@ export const assignmentService = {
   /**
    * Transition assignment status from PENDING to ACCEPTED.
    */
-  async acceptAssignment(assignmentId: string): Promise<AssignmentResult> {
+  async acceptAssignment(assignmentId: string, callerId?: string, callerRole?: string): Promise<AssignmentResult> {
+    const assignment = await prisma.assignment.findUnique({
+      where: { id: assignmentId }
+    });
+
+    if (!assignment) {
+      throw ApiError.notFound("Assignment not found");
+    }
+
+    if (callerId && callerRole !== "ADMIN" && assignment.agentId !== callerId) {
+      throw ApiError.forbidden("You are not authorized to accept this assignment");
+    }
+
     const result = await assignmentRepository.acceptAssignment(assignmentId);
     void notificationService.sendStatusUpdate(result.orderId);
     return result;
@@ -614,13 +625,17 @@ export const assignmentService = {
   /**
    * Transition assignment status from PENDING to REJECTED and auto-reassign.
    */
-  async rejectAssignment(assignmentId: string): Promise<any> {
+  async rejectAssignment(assignmentId: string, callerId?: string, callerRole?: string): Promise<any> {
     const assignment = await prisma.assignment.findUnique({
       where: { id: assignmentId }
     });
 
     if (!assignment) {
       throw ApiError.notFound("Assignment not found");
+    }
+
+    if (callerId && callerRole !== "ADMIN" && assignment.agentId !== callerId) {
+      throw ApiError.forbidden("You are not authorized to reject this assignment");
     }
 
     if (assignment.status !== "PENDING") {

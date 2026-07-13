@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { AxiosError } from "axios";
 
@@ -16,13 +16,13 @@ import { Label } from "../../../components/ui/label";
 import { Select } from "../../../components/ui/select";
 import { useToast } from "../../../contexts/ToastContext";
 import { useAuth } from "../../../contexts/AuthContext";
-import { useQuery } from "@tanstack/react-query";
 import { adminApi } from "../../admin/api/adminApi";
 
 export function CreateOrderPage() {
   const navigate = useNavigate();
   const { error } = useToast();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   
   const [pricingSummary, setPricingSummary] = useState<CalculatePriceResponse["data"] | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -60,6 +60,8 @@ export function CreateOrderPage() {
   const createMutation = useMutation({
     mutationFn: orderApi.createOrder,
     onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
       // Redirect to tracking page
       navigate(`/tracking/${data.data.id}`);
     },
@@ -114,6 +116,7 @@ export function CreateOrderPage() {
       orderType: data.packageDetails.orderType,
       paymentType: data.packageDetails.paymentType,
       customerId: data.customerId,
+      assignmentMode: data.assignmentMode,
     });
   };
 
@@ -155,6 +158,13 @@ export function CreateOrderPage() {
                     {customersData?.map((c: any) => (
                       <option key={c.id} value={c.id}>{c.name} ({c.email})</option>
                     ))}
+                  </Select>
+                </div>
+                <div className="space-y-2 max-w-md">
+                  <Label>Assignment Mode</Label>
+                  <Select {...register("assignmentMode")}>
+                    <option value="AUTO">Auto Assignment (Default)</option>
+                    <option value="MANUAL">Manual Assignment</option>
                   </Select>
                 </div>
               </div>

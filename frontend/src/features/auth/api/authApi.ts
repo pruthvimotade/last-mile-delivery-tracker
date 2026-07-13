@@ -66,5 +66,10 @@ export const authApi = {
   resetPassword: async (payload: { token: string; password: string }): Promise<{ success: boolean; message: string }> => {
     const response = await api.post<{ success: boolean; message: string }>("/auth/reset-password", payload);
     return response.data;
+  },
+
+  verifyPhone: async (payload: { email: string; phone: string; firebaseToken: string }): Promise<{ success: boolean; message: string }> => {
+    const response = await api.post<{ success: boolean; message: string }>("/auth/verify-phone", payload);
+    return response.data;
   }
 };

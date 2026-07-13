@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { asyncHandler } from "../../utils/asyncHandler";
 import { validate } from "../../middlewares/validate.middleware";
-import { register, login, getMe, verifyEmail, forgotPassword, resetPassword, verifyOtp, resendOtp } from "./auth.controller";
+import { register, login, getMe, verifyEmail, forgotPassword, resetPassword, verifyOtp, resendOtp, verifyPhone } from "./auth.controller";
 import { authenticate } from "./auth.middleware";
 import { registerSchema, loginSchema, verifyEmailSchema, forgotPasswordSchema, resetPasswordSchema } from "./auth.validation";
 
@@ -21,6 +21,9 @@ authRouter.post("/verify-otp", asyncHandler(verifyOtp));
 
 // POST /api/v1/auth/resend-otp
 authRouter.post("/resend-otp", asyncHandler(resendOtp));
+
+// POST /api/v1/auth/verify-phone
+authRouter.post("/verify-phone", asyncHandler(verifyPhone));
 
 // POST /api/v1/auth/forgot-password
 authRouter.post("/forgot-password", validate(forgotPasswordSchema), asyncHandler(forgotPassword));

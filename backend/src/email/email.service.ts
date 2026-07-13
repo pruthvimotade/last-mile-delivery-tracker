@@ -130,5 +130,18 @@ export const emailService = {
     } catch (error) {
       logger.error({ err: error, to }, "Failed to send OTP verification email");
     }
+  },
+
+  async sendWelcomeEmail(to: string, name: string): Promise<void> {
+    const html = templates.welcome(name);
+    try {
+      await smtpProvider.send({
+        to,
+        subject: "Welcome to Last Mile Logistics!",
+        html,
+      });
+    } catch (error) {
+      logger.error({ err: error, to }, "Failed to send welcome email");
+    }
   }
 };

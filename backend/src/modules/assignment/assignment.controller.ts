@@ -85,8 +85,8 @@ export async function getCandidates(req: Request, res: Response): Promise<void> 
  * POST /api/v1/assignments/:id/accept
  */
 export async function acceptAssignment(req: Request, res: Response): Promise<void> {
-  const { id } = req.params;
-  const result = await assignmentService.acceptAssignment(id);
+  const id = req.params.id as string;
+  const result = await assignmentService.acceptAssignment(id, req.user!.id as string, req.user!.role as string);
 
   res.status(200).json({
     success: true,
@@ -99,8 +99,8 @@ export async function acceptAssignment(req: Request, res: Response): Promise<voi
  * POST /api/v1/assignments/:id/reject
  */
 export async function rejectAssignment(req: Request, res: Response): Promise<void> {
-  const { id } = req.params;
-  const result = await assignmentService.rejectAssignment(id);
+  const id = req.params.id as string;
+  const result = await assignmentService.rejectAssignment(id, req.user!.id as string, req.user!.role as string);
 
   res.status(200).json({
     success: true,

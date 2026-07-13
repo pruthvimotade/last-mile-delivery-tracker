@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma";
 import { ApiError } from "../../utils/ApiError";
+import { notificationService } from "../notification/notification.service";
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371; // Earth's radius in km
@@ -110,7 +111,11 @@ export const adminService = {
     // We import authService dynamically to avoid circular dependencies if any, 
     // or just import it at the top. Let's assume we import it.
     const { authService } = await import("../auth/auth.service");
-    return authService.createUser(data);
+    return authService.createUser({
+      ...data,
+      isVerified: true,
+      isPhoneVerified: true
+    });
   },
 
   // Analytics

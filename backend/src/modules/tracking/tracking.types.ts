@@ -9,20 +9,20 @@ import type { JsonValue } from "@prisma/client/runtime/library";
  * Key = current status, Value = set of allowed next statuses.
  */
 export const STATUS_TRANSITIONS: Record<OrderStatus, ReadonlySet<OrderStatus>> = {
-  PENDING:          new Set<OrderStatus>(["CONFIRMED", "ASSIGNED"]),
-  CONFIRMED:        new Set<OrderStatus>(["ASSIGNED"]),
-  ASSIGNED:         new Set<OrderStatus>(["PICKUP_ASSIGNED", "ARRIVED_AT_PICKUP", "PICKED_UP"]),
-  PICKUP_ASSIGNED:  new Set<OrderStatus>(["ARRIVED_AT_PICKUP", "PICKED_UP", "FAILED"]),
-  ARRIVED_AT_PICKUP: new Set<OrderStatus>(["PICKED_UP", "FAILED"]),
-  PICKED_UP:        new Set<OrderStatus>(["IN_TRANSIT"]),
-  IN_TRANSIT:       new Set<OrderStatus>(["OUT_FOR_DELIVERY", "DELIVERED", "FAILED"]),
-  OUT_FOR_DELIVERY: new Set<OrderStatus>(["DELIVERED", "FAILED"]),
+  PENDING:          new Set<OrderStatus>(["CONFIRMED", "ASSIGNED", "CANCELLED"]),
+  CONFIRMED:        new Set<OrderStatus>(["ASSIGNED", "CANCELLED"]),
+  ASSIGNED:         new Set<OrderStatus>(["PICKUP_ASSIGNED", "ARRIVED_AT_PICKUP", "PICKED_UP", "CANCELLED"]),
+  PICKUP_ASSIGNED:  new Set<OrderStatus>(["ARRIVED_AT_PICKUP", "PICKED_UP", "FAILED", "CANCELLED"]),
+  ARRIVED_AT_PICKUP: new Set<OrderStatus>(["PICKED_UP", "FAILED", "CANCELLED"]),
+  PICKED_UP:        new Set<OrderStatus>(["IN_TRANSIT", "FAILED", "CANCELLED"]),
+  IN_TRANSIT:       new Set<OrderStatus>(["OUT_FOR_DELIVERY", "DELIVERED", "FAILED", "CANCELLED", "RETURNED"]),
+  OUT_FOR_DELIVERY: new Set<OrderStatus>(["DELIVERED", "FAILED", "CANCELLED", "RETURNED"]),
   // Terminal states — no further transitions
   DELIVERED:        new Set<OrderStatus>(),
   CANCELLED:        new Set<OrderStatus>(),
   RETURNED:         new Set<OrderStatus>(),
-  FAILED:           new Set<OrderStatus>(["RESCHEDULED", "PENDING"]),
-  RESCHEDULED:      new Set<OrderStatus>(["PENDING"]),
+  FAILED:           new Set<OrderStatus>(["RESCHEDULED", "PENDING", "RETURNED", "CANCELLED"]),
+  RESCHEDULED:      new Set<OrderStatus>(["PENDING", "ASSIGNED", "CANCELLED"]),
 };
 
 // ─── Repository Types ───────────────────────────────────────────────────────

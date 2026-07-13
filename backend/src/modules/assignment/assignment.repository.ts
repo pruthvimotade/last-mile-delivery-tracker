@@ -181,6 +181,54 @@ export const assignmentRepository = {
     };
   },
 
+  async acceptAssignment(assignmentId: string): Promise<AssignmentResult> {
+    return prisma.$transaction(async (tx) => {
+      const assignment = await tx.assignment.findUnique({
+        where: { id: assignmentId }
+      });
+
+      if (!assignment) {
+        throw ApiError.notFound("Assignment not found");
+      }
+
+      if (assignment.status !== "PENDING") {
+        throw ApiError.badRequest(`Assignment status is ${assignment.status} — must be PENDING`);
+      }
+
+      const agentUser = await tx.user.findUnique({
+        where: { id: assignment.agentId },
+        select: { name: true }
+      });
+      const agentName = agentUser?.name || "Agent";
+
+      const updated = await tx.assignment.update({
+        where: { id: assignmentId },
+        data: {
+          status: "ACCEPTED",
+          respondedAt: new Date(),
+        },
+        select: assignmentResultSelect,
+      });
+
+      // Insert immutable tracking event for acceptance
+      await tx.trackingEvent.create({
+        data: {
+          orderId: assignment.orderId,
+          status: "ASSIGNED",
+          description: `Agent ${agentName} accepted the assignment`,
+          metadata: {
+            actor: agentName,
+            role: "AGENT",
+            timestamp: new Date().toISOString(),
+            remarks: "Assignment accepted"
+          }
+        }
+      });
+
+      return updated;
+    });
+  },
+
   /**
    * Create assignment, update order status, create tracking event, and
    * increment agent's active orders — all in a single transaction.
@@ -416,36 +464,6 @@ export const assignmentRepository = {
       });
 
       return newAssignment;
-    });
-  },
-
-  /**
-   * Transition assignment status from PENDING to ACCEPTED.
-   */
-  async acceptAssignment(assignmentId: string): Promise<AssignmentResult> {
-    return prisma.$transaction(async (tx) => {
-      const assignment = await tx.assignment.findUnique({
-        where: { id: assignmentId }
-      });
-
-      if (!assignment) {
-        throw ApiError.notFound("Assignment not found");
-      }
-
-      if (assignment.status !== "PENDING") {
-        throw ApiError.badRequest(`Assignment status is ${assignment.status} — must be PENDING`);
-      }
-
-      const updated = await tx.assignment.update({
-        where: { id: assignmentId },
-        data: {
-          status: "ACCEPTED",
-          respondedAt: new Date(),
-        },
-        select: assignmentResultSelect,
-      });
-
-      return updated;
     });
   },
 };

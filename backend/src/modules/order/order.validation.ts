@@ -123,6 +123,7 @@ export const createOrderSchema = z.object({
   description: z.string().trim().max(500).optional(),
   specialInstructions: z.string().trim().max(500).optional(),
   customerId: z.string().uuid().optional(), // For ADMIN override
+  assignmentMode: z.enum(["AUTO", "MANUAL"]).optional().default("AUTO"),
 });
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
