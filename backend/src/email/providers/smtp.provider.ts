@@ -18,7 +18,7 @@ class SmtpProvider {
     const pass = process.env.SMTP_PASS || env.SMTP_PASS;
 
     if (!user || !pass) {
-      logger.warn("⚠️ SMTP credentials missing. Email provider will operate in LOG-ONLY mode.");
+      logger.warn(env.NODE_ENV === "production" ? "SMTP unavailable. Email delivery disabled." : "SMTP unavailable. Logging local emails.");
       return;
     }
 
@@ -37,6 +37,9 @@ class SmtpProvider {
     const from = process.env.SMTP_FROM || env.SMTP_FROM || "no-reply@logistics.in";
 
     if (!this.transporter) {
+      if (env.NODE_ENV === "production") {
+        throw new Error("SMTP credentials required for production email");
+      }
       logger.info(
         `✉️ [LOG-ONLY EMAIL] From: ${from} | To: ${payload.to} | Subject: ${payload.subject}\nHTML Preview:\n${payload.html}\n-----------------------------------------`
       );

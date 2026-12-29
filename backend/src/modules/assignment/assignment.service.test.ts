@@ -40,6 +40,7 @@ vi.mock("../notification", () => ({
 vi.mock("../../lib/prisma", () => {
   const mockPrismaObj = {
     order: {
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       findUnique: vi.fn().mockResolvedValue({
         id: "ord_1",
         actualWeight: 5,
@@ -50,6 +51,7 @@ vi.mock("../../lib/prisma", () => {
       update: vi.fn(),
     },
     assignment: {
+      findFirst: vi.fn().mockResolvedValue({ id: "offer", agentId: "agent-a", status: "PENDING" }),
       findMany: vi.fn().mockResolvedValue([]),
       findUnique: vi.fn(),
       update: vi.fn(),
@@ -63,6 +65,8 @@ vi.mock("../../lib/prisma", () => {
       findUnique: vi.fn(),
     },
     agentStatus: {
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ availability: "BUSY", activeOrders: 0, capacity: 1 }),
       findMany: vi.fn().mockResolvedValue([]),
       update: vi.fn(),
     },
@@ -333,6 +337,19 @@ describe("assignmentService.autoAssign — scoring engine", () => {
   });
 
   describe("Dynamic Assignment Extensions", () => {
+    it("widens the radius when the nearest agent is full", async () => {
+      const full = makeAgent("full", 18.52, 73.85, { capacity: 1, activeOrders: 1 });
+      const free = makeAgent("free", 18.61, 73.91);
+      vi.mocked(assignmentRepository.findAvailableAgents)
+        .mockResolvedValueOnce([full]).mockResolvedValueOnce([full, free]);
+      mockCreateAssignment("free");
+      await assignmentService.autoAssign("order-1", "admin-1");
+      expect(assignmentRepository.findAvailableAgents).toHaveBeenCalledTimes(2);
+      expect(assignmentRepository.createAssignment).toHaveBeenCalledWith(
+        expect.objectContaining({ agentId: "free" }),
+      );
+    });
+
     it("autoAssign retry with radius expansion (base -> 2x -> 3x)", async () => {
       const mockAgentObj = makeAgent("agent-far", 18.60, 73.90);
       
@@ -390,10 +407,21 @@ describe("assignmentService.autoAssign — scoring engine", () => {
       const result = await assignmentService.reassign("order-1", { reason: "fallback test" }, "admin-1");
 
       expect(result).toBeNull();
-      expect(prisma.order.update).toHaveBeenCalledWith({
-        where: { id: "order-1" },
+      expect(prisma.order.updateMany).toHaveBeenCalledWith({
+        where: { id: "order-1", status: "ASSIGNED" },
         data: { status: "PENDING" }
       });
+    });
+
+    it("does not expire an offer after the agent accepted it", async () => {
+      vi.mocked(prisma.assignment.findFirst).mockResolvedValueOnce({
+        id: "offer", agentId: "agent-a", status: "ACCEPTED",
+      } as any);
+      vi.mocked(assignmentRepository.findAvailableAgents).mockResolvedValue([]);
+      await expect(assignmentService.reassign("order-1", { reason: "timeout" },
+        "SYSTEM", "EXPIRED", "offer")).rejects.toMatchObject({ statusCode: 409 });
+      expect(prisma.assignment.update).not.toHaveBeenCalled();
+      expect(prisma.agentStatus.updateMany).not.toHaveBeenCalled();
     });
 
     it("accepts a pending assignment", async () => {

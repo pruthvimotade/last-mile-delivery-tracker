@@ -5,6 +5,8 @@ export default defineConfig({
     globals: true,
     environment: "node",
     env: {
+      DATABASE_URL: "postgresql://localhost:1/delivery_unit_tests",
+      JWT_SECRET: "unit-tests-only",
       CORS_ORIGIN: "http://localhost:5173",
     },
     include: ["src/**/*.test.ts", "src/**/*.spec.ts"],

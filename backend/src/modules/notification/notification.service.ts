@@ -1,3 +1,4 @@
+import { env } from "../../config/env.config";
 import { logger } from "../../config/logger.config";
 import { prisma } from "../../lib/prisma";
 import { emailService } from "../../email/email.service";
@@ -307,7 +308,7 @@ async function processNotification(orderId: string) {
 
     // H. Dispatch SMS notification
     if (order.customer.phone) {
-      const trackingLink = `http://localhost:5173/tracking/${order.id}`;
+      const trackingLink = `${env.FRONTEND_URL}/tracking/${order.id}`;
       try {
         await smsProvider.sendSMS({
           to: order.customer.phone,

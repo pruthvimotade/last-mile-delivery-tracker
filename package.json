@@ -1,4 +1,5 @@
 {
+  "scripts": { "build": "npm --prefix frontend run build" },
   "dependencies": {
     "firebase": "^12.16.0"
   }
