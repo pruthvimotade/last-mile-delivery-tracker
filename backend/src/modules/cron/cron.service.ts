@@ -12,28 +12,33 @@ export const cronService = {
       try {
         const now = new Date();
         
-        // Find all orders that are RESCHEDULED where the requestedDate has arrived or passed
-        const pendingReschedules = await prisma.reschedule.findMany({
-          where: {
-            requestedDate: { lte: now },
-            order: { status: "RESCHEDULED" }
-          },
-          include: { order: true }
+        // Filter by date only after selecting the newest request per order.
+        const scheduled = await prisma.order.findMany({
+          where: { status: "RESCHEDULED" },
+          select: { id: true, reschedules: {
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1,
+            select: { id: true, requestedDate: true },
+          } },
         });
-
-        for (const reschedule of pendingReschedules) {
-          logger.info({ orderId: reschedule.orderId }, "Processing scheduled delivery");
-          
-          // 1. Move status to PENDING
-          await trackingRepository.createEventAndUpdateOrder({
-            orderId: reschedule.orderId,
-            status: "PENDING",
-            description: "Scheduled delivery date arrived, moving to PENDING queue for assignment",
-          });
+        for (const order of scheduled) {
+          const latest = order.reschedules[0];
+          if (!latest || latest.requestedDate > now) continue;
+          try {
+            await trackingRepository.createEventAndUpdateOrder({
+              orderId: order.id,
+              expectedStatus: "RESCHEDULED",
+              rescheduleId: latest.id,
+              status: "PENDING",
+              description: "Scheduled delivery due, returned to assignment queue",
+            });
+          } catch (err) {
+            logger.warn({ err, orderId: order.id }, "Could not claim scheduled delivery");
+            continue;
+          }
 
           // 2. Trigger auto-assignment
-          void assignmentService.autoAssign(reschedule.orderId, "SYSTEM").catch(err => {
-             logger.error({ err, orderId: reschedule.orderId }, "Auto-assignment failed during scheduled cron");
+          void assignmentService.autoAssign(order.id, "SYSTEM").catch(err => {
+             logger.error({ err, orderId: order.id }, "Auto-assignment failed during scheduled cron");
           });
         }
       } catch (err) {
@@ -59,7 +64,7 @@ export const cronService = {
             assignment.orderId,
             { reason: "Assignment response window expired (+90s timeout)" },
             "SYSTEM",
-            "EXPIRED"
+            "EXPIRED", assignment.id
           ).catch(err => {
             logger.error({ err, orderId: assignment.orderId }, "Reassignment failed for expired assignment in cron");
           });

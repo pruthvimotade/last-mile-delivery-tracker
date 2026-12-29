@@ -63,7 +63,7 @@ export const trackingService = {
   async updateStatus(
     orderId: string,
     input: UpdateStatusInput,
-    caller?: TrackingCaller,
+    caller: TrackingCaller,
   ): Promise<TrackingEventRow> {
     // ── 1. Fetch current order status ───────────────────────────────────
     const order = await trackingRepository.findOrderStatus(orderId);
@@ -127,6 +127,8 @@ export const trackingService = {
     // ── 3. Persist (transactional) ──────────────────────────────────────
     const event = await trackingRepository.createEventAndUpdateOrder({
       orderId,
+      expectedStatus: currentStatus,
+      agentId: caller.role === "AGENT" ? caller.id : undefined,
       status: nextStatus,
       description: input.description,
       latitude: lat,

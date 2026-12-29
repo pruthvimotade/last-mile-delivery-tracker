@@ -20,7 +20,7 @@ export function TrackingProgressBar({ status }: TrackingProgressBarProps) {
   let currentIndex = LINEAR_STATUS_STAGES.indexOf(status);
   
   if (currentIndex === -1) {
-    if (status === "CONFIRMED") currentIndex = 0;
+    if (status === "CONFIRMED" || status === "RESCHEDULED") currentIndex = 0;
     else if (status === "PICKUP_ASSIGNED" || status === "ARRIVED_AT_PICKUP") currentIndex = 1;
     else if (status === "FAILED" || status === "CANCELLED" || status === "RETURNED") {
       currentIndex = -1; // Specific handling below

@@ -1,3 +1,4 @@
+import { releaseCapacity } from "./capacity";
 import { logger } from "../../config/logger.config";
 import { env } from "../../config/env.config";
 import { ApiError } from "../../utils/ApiError";
@@ -97,41 +98,30 @@ async function findAvailableAgentsWithRadiusExpansion(params: {
   pickupLatitude: number;
   pickupLongitude: number;
   baseRadius: number;
-}): Promise<{ agents: AgentCandidate[]; radiusUsed: number }> {
-  let radius = params.baseRadius;
-  let agents = await assignmentRepository.findAvailableAgents({
-    pickupLatitude: params.pickupLatitude,
-    pickupLongitude: params.pickupLongitude,
-    radiusKm: radius,
+  orderId: string;
+}) {
+  const past = await prisma.assignment.findMany({
+    where: { orderId: params.orderId }, select: { agentId: true },
   });
-
-  if (agents.length > 0) {
-    return { agents, radiusUsed: radius };
+  const excluded = new Set(past.map(a => a.agentId));
+  let sawFullAgent = false;
+  for (const multiplier of [1, 2, 3]) {
+    const radiusUsed = params.baseRadius * multiplier;
+    const nearby = await assignmentRepository.findAvailableAgents({
+      pickupLatitude: params.pickupLatitude,
+      pickupLongitude: params.pickupLongitude,
+      radiusKm: radiusUsed,
+    });
+    const agents = nearby.filter(agent => {
+      if (agent.availability !== "ONLINE" || excluded.has(agent.userId)) return false;
+      if (agent.lastSeenAt && Date.now() - agent.lastSeenAt.getTime() > 300_000) return false;
+      if (agent.activeOrders < agent.capacity) return true;
+      sawFullAgent = true;
+      return false;
+    });
+    if (agents.length) return { agents, radiusUsed, atCapacity: false };
   }
-
-  // Retry at 2x
-  radius = params.baseRadius * 2;
-  logger.info({ radius }, "No agents found at base radius, retrying at 2x radius");
-  agents = await assignmentRepository.findAvailableAgents({
-    pickupLatitude: params.pickupLatitude,
-    pickupLongitude: params.pickupLongitude,
-    radiusKm: radius,
-  });
-
-  if (agents.length > 0) {
-    return { agents, radiusUsed: radius };
-  }
-
-  // Retry at 3x
-  radius = params.baseRadius * 3;
-  logger.info({ radius }, "No agents found at 2x radius, retrying at 3x radius");
-  agents = await assignmentRepository.findAvailableAgents({
-    pickupLatitude: params.pickupLatitude,
-    pickupLongitude: params.pickupLongitude,
-    radiusKm: radius,
-  });
-
-  return { agents, radiusUsed: radius };
+  return { agents: [], radiusUsed: params.baseRadius * 3, atCapacity: sawFullAgent };
 }
 
 // ─── Scoring Engine ─────────────────────────────────────────────────────────
@@ -262,21 +252,11 @@ export const assignmentService = {
     const orderVolume = fullOrder ? Number(fullOrder.lengthCm || 0) * Number(fullOrder.widthCm || 0) * Number(fullOrder.heightCm || 0) : 0;
 
     // ── 3. Fetch nearby available agents with radius expansion ──────────
-    const { agents: availableAgents, radiusUsed } = await findAvailableAgentsWithRadiusExpansion({
-      pickupLatitude: pickupLat,
-      pickupLongitude: pickupLng,
+    const { agents: eligibleAgents, radiusUsed, atCapacity } = await findAvailableAgentsWithRadiusExpansion({
+      orderId, pickupLatitude: pickupLat, pickupLongitude: pickupLng,
       baseRadius: env.AGENT_ASSIGNMENT_RADIUS_KM,
     });
-
-    const pastAssignments = await prisma.assignment.findMany({
-      where: { orderId },
-      select: { agentId: true }
-    });
-    const excludedAgentIds = pastAssignments.map(a => a.agentId);
-
-    // Check if agents exist but all are at capacity
-    const eligibleCapacity = availableAgents.filter(a => a.availability === "ONLINE" && a.capacity > a.activeOrders);
-    if (availableAgents.length > 0 && eligibleCapacity.length === 0) {
+    if (atCapacity) {
       let adminEmail = "admin@logistics.in";
       const adminUser = await prisma.user.findFirst({ where: { role: "ADMIN" } });
       if (adminUser?.email) adminEmail = adminUser.email;
@@ -287,14 +267,6 @@ export const assignmentService = {
       );
       throw ApiError.badRequest("All agents are at full capacity");
     }
-
-    // ── 4. Filter agents with capacity, non-stale, and not excluded ─────
-    const eligibleAgents = availableAgents.filter((a) => {
-      const hasCapacity = a.availability === "ONLINE" && a.capacity > a.activeOrders;
-      const isAgentStale = a.lastSeenAt !== null && (Date.now() - a.lastSeenAt.getTime()) > 5 * 60 * 1000;
-      const isExcluded = excludedAgentIds.includes(a.userId);
-      return hasCapacity && !isAgentStale && !isExcluded;
-    });
 
     if (eligibleAgents.length === 0) {
       let adminEmail = "admin@logistics.in";
@@ -453,7 +425,8 @@ export const assignmentService = {
     orderId: string,
     input: { agentId?: string; reason: string },
     callerId: string,
-    oldAssignmentStatus?: any,
+    oldAssignmentStatus?: "EXPIRED" | "REJECTED",
+    offerId?: string,
   ): Promise<any> {
     const order = await assignmentRepository.findOrderForAssignment(orderId);
     if (!order) {
@@ -476,48 +449,28 @@ export const assignmentService = {
       const pickupLat = Number(order.pickupLatitude);
       const pickupLng = Number(order.pickupLongitude);
 
-      const { agents: availableAgents, radiusUsed } = await findAvailableAgentsWithRadiusExpansion({
-        pickupLatitude: pickupLat,
-        pickupLongitude: pickupLng,
+      const { agents: eligibleAgents, radiusUsed } = await findAvailableAgentsWithRadiusExpansion({
+        orderId, pickupLatitude: pickupLat, pickupLongitude: pickupLng,
         baseRadius: env.AGENT_ASSIGNMENT_RADIUS_KM,
-      });
-
-      const pastAssignments = await prisma.assignment.findMany({
-        where: { orderId },
-        select: { agentId: true }
-      });
-      const excludedAgentIds = pastAssignments.map(a => a.agentId);
-
-      // Filter: ONLINE, has capacity, not stale, not excluded
-      const eligibleAgents = availableAgents.filter((a) => {
-        const hasCapacity = a.availability === "ONLINE" && a.capacity > a.activeOrders;
-        const isAgentStale = a.lastSeenAt !== null && (Date.now() - a.lastSeenAt.getTime()) > 5 * 60 * 1000;
-        const isExcluded = excludedAgentIds.includes(a.userId);
-        return hasCapacity && !isAgentStale && !isExcluded;
       });
 
       if (eligibleAgents.length === 0) {
         // SAFETY FALLBACK: Revert order back to CONFIRMED/PENDING queue
         await prisma.$transaction(async (tx) => {
-          const activeAssignments = await tx.assignment.findMany({
-            where: { orderId, status: { in: ["ACCEPTED", "PENDING"] } }
+          const claim = await tx.order.updateMany({
+            where: { id: orderId, status: "ASSIGNED" }, data: { status: "PENDING" },
           });
-          const activeAssignment = activeAssignments[0];
-          if (activeAssignment) {
-            await tx.assignment.update({
-              where: { id: activeAssignment.id },
-              data: { status: oldAssignmentStatus || "REASSIGNED" }
-            });
-            await tx.agentStatus.update({
-              where: { userId: activeAssignment.agentId },
-              data: { activeOrders: { decrement: 1 } }
-            });
+          if (!claim.count) throw new ApiError(409, "Order already changed");
+          const active = await tx.assignment.findFirst({
+            where: { orderId, status: { in: ["ACCEPTED", "PENDING"] } },
+          });
+          if (!active || (oldAssignmentStatus && (active.id !== offerId || active.status !== "PENDING"))) {
+            throw new ApiError(409, "Assignment offer changed");
           }
-
-          await tx.order.update({
-            where: { id: orderId },
-            data: { status: "PENDING" }
+          await tx.assignment.update({
+            where: { id: active.id }, data: { status: oldAssignmentStatus || "REASSIGNED" },
           });
+          await releaseCapacity(tx, active.agentId);
 
           await tx.trackingEvent.create({
             data: {
@@ -580,6 +533,7 @@ export const assignmentService = {
       score: assignmentScore,
       reason: finalReason,
       oldAssignmentStatus,
+      offerId,
     });
 
     logger.info(
@@ -646,7 +600,7 @@ export const assignmentService = {
       assignment.orderId,
       { reason: "Agent rejected the assignment" },
       assignment.assignedById,
-      "REJECTED"
+      "REJECTED", assignment.id
     );
   },
 

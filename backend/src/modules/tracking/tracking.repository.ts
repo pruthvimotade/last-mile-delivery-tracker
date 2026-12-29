@@ -1,3 +1,5 @@
+import { ApiError } from "../../utils/ApiError";
+import { releaseCapacity } from "../assignment/capacity";
 import type { OrderStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
@@ -69,6 +71,9 @@ export const trackingRepository = {
    */
   async createEventAndUpdateOrder(params: {
     orderId: string;
+    expectedStatus: OrderStatus;
+    agentId?: string;
+    rescheduleId?: string;
     status: OrderStatus;
     description?: string;
     latitude?: number;
@@ -76,7 +81,30 @@ export const trackingRepository = {
     metadata?: Prisma.InputJsonValue;
   }): Promise<TrackingEventRow> {
     return prisma.$transaction(async (tx) => {
-      // 1. Insert immutable tracking event
+      // Claim the exact state validated by the service and lock the order
+      // before checking its assignment. Throwing rolls back the claim.
+      const claim = await tx.order.updateMany({
+        where: { id: params.orderId, status: params.expectedStatus },
+        data: { status: params.status },
+      });
+      if (!claim.count) throw new ApiError(409, "Order changed. Refresh and retry.");
+      if (params.agentId) {
+        const accepted = await tx.assignment.findFirst({
+          where: { orderId: params.orderId, agentId: params.agentId, status: "ACCEPTED" },
+        });
+        if (!accepted) throw ApiError.forbidden("Accept this order before updating it");
+      }
+      if (params.rescheduleId) {
+        const latest = await tx.reschedule.findFirst({
+          where: { orderId: params.orderId },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        });
+        if (latest?.id !== params.rescheduleId || latest.requestedDate > new Date()) {
+          throw new ApiError(409, "Delivery schedule changed");
+        }
+      }
+
+      // Insert immutable tracking event
       const event = await tx.trackingEvent.create({
         data: {
           orderId: params.orderId,
@@ -89,18 +117,11 @@ export const trackingRepository = {
         select: trackingEventSelect,
       });
 
-      // 2. Update order's current status
-      await tx.order.update({
-        where: { id: params.orderId },
-        data: { status: params.status },
-      });
-
-      // 3. Fix agent capacity leak on terminal states
       const terminalStates = ["DELIVERED", "FAILED", "CANCELLED", "RETURNED"];
       if (terminalStates.includes(params.status)) {
         // Find the active assignment
         const assignment = await tx.assignment.findFirst({
-          where: { orderId: params.orderId, status: "ACCEPTED" },
+          where: { orderId: params.orderId, status: { in: ["PENDING", "ACCEPTED"] } },
         });
 
         if (assignment) {
@@ -111,25 +132,7 @@ export const trackingRepository = {
             data: { status: newStatus, completedAt: new Date() }
           });
 
-          // Safely decrement agent capacity
-          const agentStatus = await tx.agentStatus.findUnique({
-            where: { userId: assignment.agentId }
-          });
-
-          if (agentStatus && agentStatus.activeOrders > 0) {
-            const updatedActiveOrders = agentStatus.activeOrders - 1;
-            const newAvailability = (agentStatus.availability === "BUSY" && updatedActiveOrders < agentStatus.capacity) 
-              ? "ONLINE" 
-              : agentStatus.availability;
-
-            await tx.agentStatus.update({
-              where: { userId: assignment.agentId },
-              data: {
-                activeOrders: updatedActiveOrders,
-                availability: newAvailability
-              }
-            });
-          }
+          await releaseCapacity(tx, assignment.agentId);
         }
       }
 

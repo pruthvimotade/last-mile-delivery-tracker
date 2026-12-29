@@ -1,3 +1,4 @@
+import { releaseCapacity } from "./capacity";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import type { Decimal } from "@prisma/client/runtime/library";
@@ -191,6 +192,10 @@ export const assignmentRepository = {
         throw ApiError.notFound("Assignment not found");
       }
 
+      const [order] = await tx.$queryRaw<Array<{ status: string }>>(
+        Prisma.sql`SELECT "status" FROM "orders" WHERE "id" = ${assignment.orderId}::uuid FOR UPDATE`,
+      );
+      if (order?.status !== "ASSIGNED") throw new ApiError(409, "Order no longer available");
       if (assignment.status !== "PENDING") {
         throw ApiError.badRequest(`Assignment status is ${assignment.status} — must be PENDING`);
       }
@@ -201,13 +206,15 @@ export const assignmentRepository = {
       });
       const agentName = agentUser?.name || "Agent";
 
-      const updated = await tx.assignment.update({
-        where: { id: assignmentId },
-        data: {
-          status: "ACCEPTED",
-          respondedAt: new Date(),
-        },
-        select: assignmentResultSelect,
+      const now = new Date();
+      const claim = await tx.assignment.updateMany({
+        where: { id: assignmentId, status: "PENDING",
+          OR: [{ respondByAt: null }, { respondByAt: { gt: now } }] },
+        data: { status: "ACCEPTED", respondedAt: now },
+      });
+      if (!claim.count) throw new ApiError(409, "Offer expired or already answered");
+      const updated = await tx.assignment.findUniqueOrThrow({
+        where: { id: assignmentId }, select: assignmentResultSelect,
       });
 
       // Insert immutable tracking event for acceptance
@@ -340,7 +347,8 @@ export const assignmentRepository = {
     assignedById: string;
     reason: string;
     score: number | null;
-    oldAssignmentStatus?: any;
+    oldAssignmentStatus?: "REJECTED" | "EXPIRED";
+    offerId?: string;
   }): Promise<AssignmentResult> {
     return prisma.$transaction(async (tx) => {
       // Lock the order
@@ -361,6 +369,9 @@ export const assignmentRepository = {
         throw ApiError.badRequest("Order does not have an active assignment to reassign");
       }
 
+      if (params.oldAssignmentStatus && (currentAssignment.id !== params.offerId || currentAssignment.status !== "PENDING")) {
+        throw new ApiError(409, "Assignment offer changed");
+      }
       if (currentAssignment.agentId === params.newAgentId) {
         throw ApiError.badRequest("Cannot reassign to the same agent");
       }
@@ -392,22 +403,7 @@ export const assignmentRepository = {
       });
 
       // 2. Decrement old agent capacity and update availability
-      const oldAgentStatus = await tx.agentStatus.findUnique({
-        where: { userId: currentAssignment.agentId }
-      });
-      if (oldAgentStatus) {
-        const updatedActiveOrders = Math.max(0, oldAgentStatus.activeOrders - 1);
-        const newAvailability = (oldAgentStatus.availability === "BUSY" && updatedActiveOrders < oldAgentStatus.capacity)
-          ? "ONLINE"
-          : oldAgentStatus.availability;
-        await tx.agentStatus.update({
-          where: { userId: currentAssignment.agentId },
-          data: {
-            activeOrders: updatedActiveOrders,
-            availability: newAvailability
-          }
-        });
-      }
+      await releaseCapacity(tx, currentAssignment.agentId);
 
       const agentUser = await tx.user.findUnique({
         where: { id: params.newAgentId },

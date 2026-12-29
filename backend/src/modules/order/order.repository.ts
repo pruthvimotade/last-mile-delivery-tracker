@@ -1,4 +1,5 @@
 import type { OrderStatus, Prisma } from "@prisma/client";
+import { ApiError } from "../../utils/ApiError";
 import { prisma } from "../../lib/prisma";
 import type { OrderCreateData, OrderSummary } from "./order.types";
 
@@ -324,6 +325,12 @@ export const orderRepository = {
    */
   async createRescheduleTransaction(orderId: string, requestedDate: Date) {
     return prisma.$transaction(async (tx) => {
+      const claim = await tx.order.updateMany({
+        where: { id: orderId, status: "FAILED" },
+        data: { status: "RESCHEDULED" },
+      });
+      if (!claim.count) throw new ApiError(409, "Order is no longer awaiting rescheduling");
+
       // 1. Insert Reschedule record
       const reschedule = await tx.reschedule.create({
         data: {
@@ -332,11 +339,7 @@ export const orderRepository = {
         },
       });
 
-      // 2. Update Order status
-      const order = await tx.order.update({
-        where: { id: orderId },
-        data: { status: "RESCHEDULED" },
-      });
+      const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
 
       // 3. Insert Tracking Event
       await tx.trackingEvent.create({

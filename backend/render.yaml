@@ -4,11 +4,27 @@ services:
     env: node
     plan: free
     region: singapore
-    buildCommand: npm install && npx prisma generate && npm run build
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npm run prisma:generate && npm run build
+    healthCheckPath: /api/v1/health/ready
     startCommand: npm start
     envVars:
       - key: NODE_ENV
         value: production
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
       - key: PORT
         value: 4000
       - key: JWT_SECRET

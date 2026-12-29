@@ -13,6 +13,7 @@ export type OrderStatus =
   | "DELIVERED"
   | "CANCELLED"
   | "RETURNED"
+  | "RESCHEDULED"
   | "FAILED";
 
 export interface TrackingEvent {

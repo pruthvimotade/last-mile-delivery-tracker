@@ -1,3 +1,4 @@
+import { ApiError } from "../utils/ApiError";
 import { env } from "../config/env.config";
 import { logger } from "../config/logger.config";
 import { smtpProvider } from "./providers/smtp.provider";
@@ -129,6 +130,7 @@ export const emailService = {
       });
     } catch (error) {
       logger.error({ err: error, to }, "Failed to send OTP verification email");
+      throw new ApiError(503, "Verification email unavailable. Request a new code in a minute.");
     }
   },
 

@@ -300,7 +300,7 @@ export function RegisterForm() {
           {...register("role")}
         >
           <option value="CUSTOMER" className="bg-slate-900 text-white">Customer</option>
-          <option value="AGENT" className="bg-slate-900 text-white">Delivery Agent</option>
+          {import.meta.env.DEV && <option value="AGENT" className="bg-slate-900 text-white">Delivery Agent</option>}
         </select>
         {errors.role && (
           <p className="text-xs text-red-400 font-medium">{errors.role.message}</p>

@@ -18,7 +18,7 @@ export function createApp(): Express {
   const app = express();
 
   // Trust proxy (needed for correct req.ip / secure cookies behind a load balancer)
-  app.set("trust proxy", true);
+  app.set("trust proxy", env.NODE_ENV === "production" ? 1 : false);
 
   // ---- Security: Helmet (secure HTTP headers) ----
   app.use(helmet());

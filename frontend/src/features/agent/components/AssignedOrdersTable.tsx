@@ -38,15 +38,12 @@ export function AssignedOrdersTable({ orders, agentId, onViewDetails }: Assigned
     },
   });
 
-  const getContextAction = (status: OrderStatus, assignmentStatus?: string) => {
+  const getContextAction = (status: OrderStatus) => {
     switch (status) {
       case "ASSIGNED":
-        if (assignmentStatus === "ACCEPTED") {
-          return { label: "Arrived at Pickup", nextStatus: "PICKUP_ASSIGNED" as OrderStatus, desc: "Agent arrived at pickup location" };
-        }
-        return null;
+        return { label: "Start Journey to Pickup", nextStatus: "PICKUP_ASSIGNED" as OrderStatus, desc: "En route to pickup location" };
       case "PICKUP_ASSIGNED":
-        return { label: "Package Picked Up", nextStatus: "PICKED_UP" as OrderStatus, desc: "Package picked up by agent" };
+        return { label: "Arrived at Pickup", nextStatus: "ARRIVED_AT_PICKUP" as OrderStatus, desc: "Agent arrived at pickup location" };
       case "ARRIVED_AT_PICKUP":
         return { label: "Package Picked Up", nextStatus: "PICKED_UP" as OrderStatus, desc: "Package picked up by agent" };
       case "PICKED_UP":
@@ -99,7 +96,7 @@ export function AssignedOrdersTable({ orders, agentId, onViewDetails }: Assigned
             const score = assignment ? Number((assignment as any).assignmentScore || 0).toFixed(1) : "N/A";
             
             const isFinished = order.status === "DELIVERED" || order.status === "FAILED" || order.status === "CANCELLED";
-            const actionInfo = getContextAction(order.status as OrderStatus, assignment?.status);
+            const actionInfo = assignment?.status === "ACCEPTED" ? getContextAction(order.status as OrderStatus) : null;
             const isPending = mutation.isPending && mutation.variables?.orderId === order.id;
 
             return (
